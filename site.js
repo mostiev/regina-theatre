@@ -494,3 +494,24 @@ reduced.addEventListener('change',measure);
 new ResizeObserver(measure).observe(document.querySelector('main'));
 document.fonts.ready.then(measure);
 measure();
+
+const reelPlayer = document.querySelector('.reel-player');
+const reelVideo = reelPlayer.querySelector('video');
+document.querySelector('.reel-strip').addEventListener('click',event=>{
+  const link = event.target.closest('.reel');
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  reelVideo.src = link.href;
+  reelVideo.muted = false;
+  reelPlayer.setAttribute('aria-label',link.getAttribute('aria-label'));
+  reelPlayer.showModal();
+  reelVideo.play().catch(()=>{}); // Native controls remain available if playback was interrupted.
+});
+reelPlayer.addEventListener('click',event=>{
+  if (event.target===reelPlayer) reelPlayer.close();
+});
+reelPlayer.addEventListener('close',()=>{
+  reelVideo.pause();
+  reelVideo.removeAttribute('src');
+  reelVideo.load();
+});

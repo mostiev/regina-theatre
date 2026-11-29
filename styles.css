@@ -284,3 +284,20 @@ main {overflow-x:clip}
   .portrait-room.decoded .portrait-painting::before,.portrait-room.decoded .portrait-painting::after {background-image:var(--portrait-art)}
   .portrait-room[hidden] .portrait-painting::before,.portrait-room[hidden] .portrait-painting::after {visibility:hidden;animation-play-state:paused}
 }
+
+.reel-strip {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(.6rem,2vw,1.7rem);max-width:58rem;margin:2rem auto 0;padding:.3rem}
+.reel {display:block;position:relative;aspect-ratio:1;border-radius:50%;overflow:hidden;border:2px solid #ddc390;background:#211c18}
+.reel img {display:block;width:100%;height:100%;object-fit:cover}
+.reel::after {content:"";position:absolute;bottom:8%;left:50%;transform:translateX(-50%);width:1.9rem;height:1.9rem;border-radius:50%;background:linear-gradient(#241c16a6,#241c16a6)}
+.reel::before {content:"";position:absolute;bottom:calc(8% + .6rem);left:calc(50% - .17rem);z-index:1;border-block:.35rem solid transparent;border-left:.56rem solid white}
+.reel:focus-visible {outline:2px solid white;outline-offset:2px}
+.reel-player {position:fixed;inset:0;margin:auto;border:0;padding:0;background:transparent;max-width:94vw;max-height:96dvh;color:white}
+.reel-player::backdrop {background:#100d0fee}
+.reel-player video {display:block;width:auto;height:min(78dvh,48rem);max-width:94vw;object-fit:contain;background:black}
+.reel-player form {display:flex;justify-content:flex-end}
+.reel-player button {border:0;background:transparent;color:white;font:2rem/1 Arial,sans-serif;width:44px;height:44px;cursor:pointer}
+html:has(.reel-player[open]) {overflow:hidden}
+@media(max-width:650px){
+  .reel-strip {display:flex;overflow-x:auto;gap:.8rem;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+  .reel {flex:0 0 40%;scroll-snap-align:start}
+}

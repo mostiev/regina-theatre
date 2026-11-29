@@ -16,7 +16,7 @@ if (startingAtEntrance) {
   }, {once: true});
 }
 </script>
-<link rel="preload" href="assets/theatre/auditorium.webp" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=mobile-text-contrast"><script src="passage.js?v=scene-stream" defer></script><script src="site.js?v=continuous-motion" defer></script></head>
+<link rel="preload" href="assets/theatre/auditorium.webp" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=regina-reels"><script src="passage.js?v=scene-stream" defer></script><script src="site.js?v=regina-reels" defer></script></head>
 <body><div class="film-world" aria-hidden="true"><div class="scene first"><img data-src="assets/theatre/auditorium.webp" alt=""></div><div class="scene second"><img data-src="assets/theatre/mirror.webp" alt=""></div><div class="scene third"><img data-src="assets/theatre/sky.webp" alt=""></div>
 <div class="portrait-room portrait-hall"><div class="portrait-painting"></div></div>
 <div class="portrait-room portrait-mirror" hidden><div class="portrait-painting"></div></div>
@@ -49,7 +49,13 @@ if (startingAtEntrance) {
       <p>Улыбнитесь прямо сейчас. Жизнь продолжается, и она прекрасна!</p>
     </div>
   </div>
-  <div data-slot="personal-video"></div>
+  <div class="reel-strip" data-slot="personal-video" role="group" aria-label="Видео Регины">
+    <a href="assets/reels/6178.mp4" class="reel" aria-label="Смотреть видео Регины 1 из 5" aria-haspopup="dialog"><img src="assets/reels/6178.jpg" alt="" width="384" height="384" loading="lazy"></a>
+    <a href="assets/reels/6177.mp4" class="reel" aria-label="Смотреть видео Регины 2 из 5" aria-haspopup="dialog"><img src="assets/reels/6177.jpg" alt="" width="384" height="384" loading="lazy"></a>
+    <a href="assets/reels/6186.mp4" class="reel" aria-label="Смотреть видео Регины 3 из 5" aria-haspopup="dialog"><img src="assets/reels/6186.jpg" alt="" width="384" height="384" loading="lazy"></a>
+    <a href="assets/reels/6182.mp4" class="reel" aria-label="Смотреть видео Регины 4 из 5" aria-haspopup="dialog"><img src="assets/reels/6182.jpg" alt="" width="384" height="384" loading="lazy"></a>
+    <a href="assets/reels/6191.mp4" class="reel" aria-label="Смотреть видео Регины 5 из 5" aria-haspopup="dialog"><img src="assets/reels/6191.jpg" alt="" width="384" height="384" loading="lazy"></a>
+  </div>
 </section>
 <div class="chapter-window" aria-hidden="true"></div>
 <section class="block dark" id="programs"><h2>Программы</h2><div class="menu-list"><a href="#club">Клуб <span>Подписка ↗</span></a><a href="#course">Курс <span>Поток ↗</span></a><a href="#shop">Мини-продукты <span>Гайды и практики ↗</span></a></div>
@@ -64,4 +70,7 @@ if (startingAtEntrance) {
 <section class="block paper ruled"><h2>Вопросы</h2><div class="questions" data-slot="faq"></div></section>
 <div class="chapter-window" aria-hidden="true"></div>
 <section class="block finale"><h2>Начните <i>с одного месяца.</i></h2><a class="cta" href="#programs">Выбрать программу</a><div data-slot="telegram"></div></section></main>
-<footer><a class="brand" href="#top">Регина Темир-Булат</a><div data-slot="contacts-and-legal"></div><a href="#top">Наверх ↑</a></footer></body></html>
+<footer><a class="brand" href="#top">Регина Темир-Булат</a><div data-slot="contacts-and-legal"></div><a href="#top">Наверх ↑</a></footer><dialog class="reel-player" aria-label="Видео Регины">
+  <form method="dialog"><button aria-label="Закрыть видео" autofocus>×</button></form>
+  <video controls playsinline preload="none"></video>
+</dialog></body></html>
