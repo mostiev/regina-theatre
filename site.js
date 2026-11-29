@@ -512,7 +512,7 @@ function paint(now) {
   } else {
     world.classList.remove('portrait-base');
     const image = scenes[nearest].image;
-    if (image.naturalWidth && world.dataset.backdrop !== image.src) {
+    if (!moving && image.naturalWidth && world.dataset.backdrop !== image.src) {
       world.style.backgroundImage = 'url("'+image.src+'")';
       world.dataset.backdrop = image.src;
     }
