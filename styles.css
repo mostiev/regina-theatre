@@ -207,3 +207,22 @@ main {overflow-x:clip}
   }
   @keyframes linen-breeze {from{transform:skewX(-.35deg)}to{transform:skewX(.52deg)}}
 }
+
+@media(max-width:650px) and (orientation:portrait){
+  .portrait-rehearsal .portrait-painting {transform-origin:79.5% 40.8%}
+  .portrait-foyer .portrait-painting {background-image:url("assets/theatre/foyer-portrait.webp")}
+}
+@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
+  .chapter-window:has(+ #events) {height:170svh}
+  .portrait-foyer .portrait-painting::before,.portrait-foyer .portrait-painting::after {
+    content:"";position:absolute;inset:0;background:inherit;
+    filter:brightness(1.19);
+    mask-image:radial-gradient(ellipse 17% 5.3% at 50% 27.3%,black 52%,transparent);
+    animation:chandelier-light 4.3s ease-in-out infinite alternate;
+  }
+  .portrait-foyer .portrait-painting::after {
+    mask-image:radial-gradient(ellipse 6% 2% at 58.5% 43%,black 55%,transparent);
+    animation-duration:5.7s;animation-delay:-2.2s;
+  }
+  @keyframes chandelier-light {0%{opacity:.12}38%{opacity:.72}64%{opacity:.48}100%{opacity:.92}}
+}
