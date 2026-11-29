@@ -188,6 +188,100 @@ function nativePassage(index,root='assets/theatre/travel') {
   return passage;
 }
 
+// The manual route shares one decoder from the auditorium to the garden.
+// Each room interval contains the original 142 HD poses, retimed to 60 fps.
+const roomSeconds = 142/60;
+function makeScrollFilm() {
+  const video = document.createElement('video');
+  video.muted = video.defaultMuted = video.playsInline = true;
+  video.className = 'manual-film';
+  video.preload = 'metadata';
+  video.addEventListener('loadeddata',schedule);
+  video.addEventListener('seeked',schedule);
+  video.addEventListener('error',schedule);
+  shade.before(video);
+  return video;
+}
+const scrollFilm = makeScrollFilm();
+const backFilm = makeScrollFilm();
+let scrubVideo = scrollFilm, scrubTime = 0, scrubView = 0, scrubRate = 0;
+let lastRateChange = 0, playPending = false, seekOnly = false;
+let heldFilm;
+
+function prepareScrollFilm(video) {
+  if (portraitLayout.matches || reduced.matches || navigator.connection?.saveData || video.hasAttribute('src')) return;
+  video.src = 'assets/theatre/travel-hd/'+(video===backFilm ? 'scroll-back.mp4' : 'scroll.mp4');
+}
+function hideScrollFilm() {
+  if (heldFilm) { heldFilm.style.opacity = '0'; heldFilm = undefined; }
+  scrubVideo.pause();
+  scrubVideo.style.opacity = '0';
+  scrubTime = 0;
+}
+function scrubRooms(view, moving, now) {
+  const change = view-scrubView;
+  const dt = (now-scrubTime)/1000;
+  if (Math.abs(change)>.00001) {
+    const next = change<0 ? backFilm : scrollFilm;
+    if (next!==scrubVideo && !next.error) {
+      scrubVideo.pause();
+      heldFilm = scrubVideo;
+      scrubTime = 0;
+      scrubVideo = next;
+      lastRateChange = 0;
+    }
+  }
+  const video = scrubVideo;
+  prepareScrollFilm(video);
+  if (scrubTime && dt>0 && dt<.15) {
+    const measured = Math.abs(change)*roomSeconds/dt;
+    scrubRate += (measured-scrubRate)*(1-Math.exp(-dt/.045));
+  } else scrubRate = 0;
+  scrubTime = now;
+  scrubView = view;
+  const edge = smooth(clamp(Math.abs(view-Math.round(view))/.12));
+  if (heldFilm) {
+    const oldView = heldFilm===backFilm ? stops.length-1-heldFilm.currentTime/roomSeconds : heldFilm.currentTime/roomSeconds;
+    heldFilm.style.opacity = String(edge*smooth(clamp(1-Math.abs(view-oldView)/.13)));
+  }
+  if (!Number.isFinite(video.duration)) return;
+  const seconds = (video===backFilm ? stops.length-1-view : view)*roomSeconds;
+  const target = Math.max(0,Math.min(video.duration-1/60,seconds));
+  const drift = target-video.currentTime;
+  if ((!moving && !change) || Math.abs(drift)>.55 || seekOnly || video.error) {
+    if (!video.paused) video.pause();
+    if (!video.seeking && Math.abs(drift)>1/60) video.currentTime = target;
+  } else if (!video.seeking && scrubRate>.035) {
+    const speed = Math.max(.125,Math.min(8,Math.round((scrubRate+drift*4)*8)/8));
+    if (now-lastRateChange>160 && Math.abs(speed-video.playbackRate)>.18) {
+      video.playbackRate = speed;
+      lastRateChange = now;
+    }
+    if (video.paused && !playPending) {
+      playPending = true;
+      video.play().catch(e => { if (e.name!=='AbortError') seekOnly=true; })
+        .finally(() => { playPending=false; });
+    }
+  }
+  // Reveal the continuously playing clip only when its frame matches the scroll position.
+  const opacity = video.readyState>=2 && !video.seeking ? edge*smooth(clamp((.55-Math.abs(drift))/.28)) : 0;
+  video.style.opacity = String(opacity);
+  if (heldFilm && opacity >= edge && !video.seeking) {
+    heldFilm.style.opacity = '0';
+    heldFilm = undefined;
+  }
+}
+prepareScrollFilm(scrollFilm);
+scenes[0].image.addEventListener('load',() => {
+  if (portraitLayout.matches || reduced.matches || navigator.connection?.saveData) return;
+  const mirror = scenes[1].image;
+  if (mirror.dataset.src) {
+    mirror.src = mirror.dataset.src;
+    delete mirror.dataset.src;
+    mirror.decode().catch(() => {});
+  }
+},{once:true});
+
 let crossing;
 function blendPassage(index,t,accuracy) {
   if (!crossing || crossing.index!==index) crossing={index,entry:t,start:null,skipped:false};
@@ -525,6 +619,7 @@ function paint(now) {
     }
   }
   if (flight?.movie) {
+    if (scrubTime) hideScrollFilm();
     const seconds = flight.elapsed / 1000;
     afishaFilm.style.opacity = String(Math.max(.001,clamp(seconds/.20)*clamp((flight.duration/1000-seconds)/.20)));
     const arrival = scenes[5];
@@ -550,7 +645,7 @@ function paint(now) {
   previousTime=now;
   if(camera===undefined || reduced.matches) camera=target;
   else {
-    const step = (target-camera)*(1-Math.exp(-elapsed/(restTarget === null ? 120 : 205)));
+    const step = (target-camera)*(1-Math.exp(-elapsed/(restTarget === null ? (portraitLayout.matches ? 120 : 72) : 205)));
     const limit = elapsed*(restTarget === null ? .00165 : .00058);
     camera += Math.max(-limit, Math.min(limit,step));
   }
@@ -560,6 +655,9 @@ function paint(now) {
   const view = portrait ? portraitView(camera,elapsed) : camera;
   const moving = Boolean(flight) || camera!==target || view!==camera;
   world.classList.toggle('camera-moving',moving);
+  const manual = !portrait && !flight && !reduced.matches && !scrollFilm.error && !backFilm.error && !navigator.connection?.saveData;
+  if (manual && !document.hidden) scrubRooms(view,moving,now);
+  else if (scrubTime) hideScrollFilm();
   const from=Math.min(stops.length-2,Math.floor(view));
   const fraction=clamp(view-from);
   const nearest = Math.round(view);
@@ -589,7 +687,7 @@ function paint(now) {
   } else {
     world.classList.remove('portrait-base');
     const image = scenes[nearest].image;
-    if (nearest !== 0 && !moving && image.naturalWidth && world.dataset.backdrop !== image.src) {
+    if (nearest !== 0 && !moving && Math.abs(view-nearest)<.001 && image.naturalWidth && world.dataset.backdrop !== image.src) {
       world.style.backgroundImage = 'url("'+image.src+'")';
       world.dataset.backdrop = image.src;
     }
@@ -675,26 +773,30 @@ function paint(now) {
     updateAmbient(scene,Boolean(visible && !reduced.matches && !document.hidden),
       'assets/theatre/cinema/'+stops[index][0]+'-portrait.mp4');
   });
+  const covered = manual && Number(scrubVideo.style.opacity)>.999;
   scenes.forEach((scene,index)=>{
     if (portrait && !scene.active) return;
     const visible=index===from || index===from+1;
     const weight=index===from ? 1-weights : weights;
+    scene.layer.classList.toggle('prepared',visible && !portrait && !reduced.matches);
     if (!portrait && Math.abs(index-camera)<1.75 && (camera>0 || index===0) && scene.image.dataset.src) {
       scene.image.src=scene.image.dataset.src;
       delete scene.image.dataset.src;
       scene.image.decode().catch(() => {});
     }
-    if (!portrait && visible && !reduced.matches) {
-      const scale = index===from ? 1+.12*weights : 1+.08*(1-weights);
+    if (!portrait && visible && !covered && !reduced.matches) {
+      const scale = index===from ? 1+(manual ? .055*fraction+.065*weights : .12*weights) : 1+.08*(1-weights);
       scene.layer.style.transform = scale===1 ? '' : 'scale('+scale+')';
-    } else if (scene.layer.style.transform) scene.layer.style.transform='';
-    scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
-    scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
-    const active=visible && weight>0 && scene.image.naturalWidth>0 && !portrait && !reduced.matches && !document.hidden;
+    } else if (!visible && scene.layer.style.transform) scene.layer.style.transform='';
+    if (!visible || !covered) {
+      scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
+      scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
+    }
+    const active=visible && weight>0 && (!covered || scene.active || weight>.8) && scene.image.naturalWidth>0 && !portrait && !reduced.matches && !document.hidden;
     updateAmbient(scene,active,'assets/theatre/cinema/'+scene.name+(scene.name==='sky' ? '.mp4?v=swing' : '.mp4'));
   });
   for (const [index,passage] of passages) {
-    if (Math.abs(index-from)>1 || reduced.matches || portrait) {
+    if (Math.abs(index-from)>1 || reduced.matches || portrait || manual) {
       passages.delete(index);
       if (passage.indexed) passage.indexed.dispose();
       else {
@@ -703,12 +805,12 @@ function paint(now) {
       }
     }
   }
-  if (reduced.matches || portrait || t<=0 || t>=1) {
+  if (manual || reduced.matches || portrait || t<=0 || t>=1) {
     crossing=undefined;
     film.style.opacity='0';
-    if (!reduced.matches && !portrait && view>0) warmPassage(from,t===0 ? 0 : 141);
+    if (!manual && !reduced.matches && !portrait && view>0) warmPassage(from,t===0 ? 0 : 141);
   } else renderPassage(from,t);
-  if (!reduced.matches && !portrait) {
+  if (!manual && !reduced.matches && !portrait) {
     if (fraction>.15) preparePassage(from+1);
     if (fraction<.85) preparePassage(from-1);
   }
