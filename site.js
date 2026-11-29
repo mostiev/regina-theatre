@@ -413,8 +413,43 @@ function routeOffset(position) {
 }
 
 let flight = null;
+// A known route can run on Safari's video compositor without seeking a decoder per frame.
+const afishaDuration = 8000; // Five rooms on an eight-second eased timeline.
+const afishaFilm = document.createElement('video');
+afishaFilm.className = 'afisha-flight';
+afishaFilm.muted = afishaFilm.defaultMuted = afishaFilm.playsInline = true;
+afishaFilm.preload = 'auto';
+afishaFilm.setAttribute('aria-hidden','true');
+shade.before(afishaFilm);
+function prepareAfisha() {
+  if (portraitLayout.matches || reduced.matches || navigator.connection?.saveData) return;
+  if (!afishaFilm.hasAttribute('src')) afishaFilm.src = 'assets/theatre/travel-hd/afisha.mp4';
+}
+function leaveAfisha() {
+  if (!flight?.movie) return;
+  flight.elapsed = Math.min(flight.duration, afishaFilm.currentTime * 1000);
+  flight.movie = false;
+  world.classList.remove('leaving-hall');
+  afishaFilm.pause();
+  afishaFilm.style.opacity = '0';
+  schedule();
+}
+afishaFilm.addEventListener('error',leaveAfisha);
+portraitLayout.addEventListener('change',leaveAfisha);
+// Decode the initial frame while the entrance is on screen. A click during
+// priming takes ownership of the same playing element without a second seek.
+afishaFilm.addEventListener('loadeddata', () => {
+  if (flight || reduced.matches || portraitLayout.matches || !afishaFilm.requestVideoFrameCallback) return;
+  afishaFilm.requestVideoFrameCallback(() => {
+    if (flight?.movie) return;
+    afishaFilm.pause();
+  });
+  afishaFilm.play().catch(() => {});
+}, {once:true});
+prepareAfisha();
 function interruptFlight() {
   if (!flight) return;
+  leaveAfisha();
   flight = null;
   lastRawPosition = undefined;
   restTarget = null;
@@ -434,11 +469,25 @@ document.addEventListener('click', event => {
   const y = stop >= 0 ? positions[stop] : Math.max(0,Math.min(document.documentElement.scrollHeight-innerHeight,
     scrollY + destination.getBoundingClientRect().top - padding));
   const start = routePosition(scrollY), end = routePosition(y);
+  leaveAfisha();
   clearTimeout(settleTimer);
   restTarget = resumeAnchor = null;
   const secondsPerRoom = portraitLayout.matches ? 1 : 1.45;
   flight = {start, end, cameraStart:camera ?? start, elapsed:0,
     duration:Math.min(8200,Math.max(450,Math.abs(end-start)*secondsPerRoom*1000)), destination, hash:link.hash};
+  if (link.hash === '#events' && start < .001 && camera < .001 && !portraitLayout.matches && !navigator.connection?.saveData) {
+    prepareAfisha();
+    if (!afishaFilm.error) {
+      const route = flight;
+      route.movie = true;
+      world.classList.add('leaving-hall');
+      route.duration = afishaDuration;
+      route.lastAdvance = performance.now();
+      route.lastMediaTime = 0;
+      if (afishaFilm.currentTime > .2 || afishaFilm.ended) afishaFilm.currentTime = 0;
+      afishaFilm.play().catch(() => { if (flight === route) leaveAfisha(); });
+    }
+  }
   schedule();
 });
 for (const type of ['wheel','touchstart','pointerdown','popstate']) {
@@ -452,7 +501,14 @@ reduced.addEventListener('change',interruptFlight);
 function paint(now) {
   frame=0;
   if (flight) {
-    flight.elapsed += Math.max(0,Math.min(40,now-previousTime));
+    if (flight.movie) {
+      const seconds = afishaFilm.currentTime;
+      if (seconds > flight.lastMediaTime) flight.lastAdvance = now;
+      flight.lastMediaTime = seconds;
+      if (now-flight.lastAdvance > 400) leaveAfisha();
+      else flight.elapsed = afishaFilm.ended ? flight.duration : seconds*1000;
+    }
+    if (!flight.movie) flight.elapsed += Math.max(0,Math.min(40,now-previousTime));
     const progress = clamp(flight.elapsed/flight.duration);
     const eased = smooth(progress);
     const position = flight.start+(flight.end-flight.start)*eased;
@@ -460,12 +516,33 @@ function paint(now) {
     camera = Math.min(stops.length-1,flight.cameraStart+(Math.min(stops.length-1,flight.end)-flight.cameraStart)*eased);
     if (progress < 1) schedule();
     else {
+      leaveAfisha();
       if (location.hash !== flight.hash) history.pushState(null,'',flight.hash);
       if (!flight.destination.hasAttribute('tabindex')) flight.destination.tabIndex = -1;
       flight.destination.focus({preventScroll:true});
       flight = null;
       lastRawPosition = undefined;
     }
+  }
+  if (flight?.movie) {
+    const seconds = flight.elapsed / 1000;
+    afishaFilm.style.opacity = String(clamp(seconds/.20)*clamp((flight.duration/1000-seconds)/.20));
+    const arrival = scenes[5];
+    if (seconds > 1 && arrival.image.dataset.src) {
+      arrival.image.src = arrival.image.dataset.src;
+      delete arrival.image.dataset.src;
+      arrival.image.decode().catch(() => {});
+    }
+    if (seconds > .35 && scenes[0].active) updateAmbient(scenes[0],false);
+    // Stage the foyer beneath the opaque film before the final dissolve.
+    if (seconds > 6 && !arrival.active && arrival.image.naturalWidth) {
+      arrival.layer.style.visibility = 'visible';
+      arrival.layer.style.opacity = '1';
+      updateAmbient(arrival,true,'assets/theatre/cinema/foyer.mp4');
+    }
+    paintLabels(camera,camera-Math.floor(camera));
+    previousTime = now;
+    return;
   }
   const raw = Math.min(stops.length-1,routePosition(startingAtEntrance ? 0 : scrollY));
   const target=flight ? camera : reduced.matches ? Math.round(raw) : cameraTarget(raw);
@@ -512,7 +589,7 @@ function paint(now) {
   } else {
     world.classList.remove('portrait-base');
     const image = scenes[nearest].image;
-    if (!moving && image.naturalWidth && world.dataset.backdrop !== image.src) {
+    if (nearest !== 0 && !moving && image.naturalWidth && world.dataset.backdrop !== image.src) {
       world.style.backgroundImage = 'url("'+image.src+'")';
       world.dataset.backdrop = image.src;
     }
@@ -602,7 +679,7 @@ function paint(now) {
     if (portrait && !scene.active) return;
     const visible=index===from || index===from+1;
     const weight=index===from ? 1-weights : weights;
-    if (!portrait && Math.abs(index-camera)<1.75 && scene.image.dataset.src) {
+    if (!portrait && Math.abs(index-camera)<1.75 && (camera>0 || index===0) && scene.image.dataset.src) {
       scene.image.src=scene.image.dataset.src;
       delete scene.image.dataset.src;
       scene.image.decode().catch(() => {});
@@ -629,12 +706,17 @@ function paint(now) {
   if (reduced.matches || portrait || t<=0 || t>=1) {
     crossing=undefined;
     film.style.opacity='0';
-    if (!reduced.matches && !portrait) warmPassage(from,t===0 ? 0 : 141);
+    if (!reduced.matches && !portrait && view>0) warmPassage(from,t===0 ? 0 : 141);
   } else renderPassage(from,t);
   if (!reduced.matches && !portrait) {
     if (fraction>.15) preparePassage(from+1);
     if (fraction<.85) preparePassage(from-1);
   }
+  paintLabels(view,fraction);
+  if(camera!==target) schedule();
+}
+
+function paintLabels(view,fraction) {
   const title=Math.min(2,Math.round(view));
   if(title!==activeTitle) {
     titles.forEach((el,index)=>{el.classList.toggle('current',index===title);el.setAttribute('aria-hidden',String(index!==title));});
@@ -643,7 +725,6 @@ function paint(now) {
   }
   titles[title].style.opacity=view<2 ? String(clamp(Math.abs(fraction-.5)/.13)) : '1';
   journey.style.setProperty('--progress',Math.max(.015,clamp(scrollY/introEnd)));
-  if(camera!==target) schedule();
 }
 
 addEventListener('scroll',schedule,{passive:true});
