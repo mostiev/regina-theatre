@@ -163,7 +163,7 @@ function preparePassage(index) {
   const root = world.clientWidth*devicePixelRatio>1500 && !navigator.connection?.saveData ?
     'assets/theatre/travel-hd' : 'assets/theatre/travel';
   if (window.VideoDecoder && !portraitLayout.matches) {
-    const passage = {indexed:indexedPassage(moves[index],schedule,root)};
+    const passage = {root,indexed:indexedPassage(moves[index],schedule,root)};
     passages.set(index,passage);
     return passage;
   }
@@ -213,7 +213,7 @@ function renderPassage(index,t) {
   }
   if (indexed) {
     indexed.dispose();
-    passage = nativePassage(index);
+    passage = nativePassage(index,passage.root);
   }
   const {video,displayed} = passage;
   if (film.firstChild !== video) film.replaceChildren(video);
@@ -512,9 +512,9 @@ function paint(now) {
   } else {
     world.classList.remove('portrait-base');
     const image = scenes[nearest].image;
-    if (image.naturalWidth) {
+    if (image.naturalWidth && world.dataset.backdrop !== image.src) {
       world.style.backgroundImage = 'url("'+image.src+'")';
-      world.dataset.backdrop = '';
+      world.dataset.backdrop = image.src;
     }
   }
   const t=clamp((fraction-.18)/.64);
@@ -605,6 +605,7 @@ function paint(now) {
     if (!portrait && Math.abs(index-camera)<1.75 && scene.image.dataset.src) {
       scene.image.src=scene.image.dataset.src;
       delete scene.image.dataset.src;
+      scene.image.decode().catch(() => {});
     }
     if (!portrait && visible && !reduced.matches) {
       const scale = index===from ? 1+.12*weights : 1+.08*(1-weights);
@@ -613,7 +614,7 @@ function paint(now) {
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
     const active=visible && weight>0 && scene.image.naturalWidth>0 && !portrait && !reduced.matches && !document.hidden;
-    updateAmbient(scene,active,'assets/theatre/cinema/'+scene.name+'.mp4');
+    updateAmbient(scene,active,'assets/theatre/cinema/'+scene.name+(scene.name==='sky' ? '.mp4?v=swing' : '.mp4'));
   });
   for (const [index,passage] of passages) {
     if (Math.abs(index-from)>1 || reduced.matches || portrait) {

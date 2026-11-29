@@ -26,7 +26,7 @@ function indexedPassage(name, onChange, root) {
     canvas.height = index.height || 768;
     if (controller.signal.aborted) return;
     const description = Uint8Array.from(index.config.match(/../g), v=>parseInt(v,16));
-    config = {codec:'avc1.'+index.config.slice(2,8),description,optimizeForLatency:true,hardwareAcceleration:"prefer-software"};
+    config = {codec:'avc1.'+index.config.slice(2,8),description,optimizeForLatency:true,hardwareAcceleration:"prefer-hardware"};
     group = index.group;
     ends = [index.offset];
     for (const size of index.sizes) ends.push(ends.at(-1)+size);
