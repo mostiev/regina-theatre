@@ -12,6 +12,7 @@ const stops = [
   ['garden', 'Зимний сад', '.finale']
 ];
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
+const portraitHall = world.querySelector('.portrait-hall');
 const shade = world.querySelector('.shade');
 const scenes = stops.map(([name], index) => {
   let layer = world.querySelectorAll('.scene')[index];
@@ -346,6 +347,10 @@ function paint(now) {
   }
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
+  const hallOpacity = 1 - smooth(clamp((camera-.1)/.35));
+  portraitHall.style.opacity = hallOpacity;
+  portraitHall.hidden = hallOpacity === 0;
+
   scenes.forEach((scene,index)=>{
     const visible=index===from || index===from+1;
     const weight=index===from ? 1-weights : weights;
@@ -355,7 +360,7 @@ function paint(now) {
     }
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
-    const active=visible && index===Math.round(camera) && (t<.17 || t>.83) && !reduced.matches && !document.hidden;
+    const active=visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index===0 && portraitLayout.matches && hallOpacity===1) && !reduced.matches && !document.hidden;
     if(scene.video && scene.active!==active){
       scene.active=active;
       if(active) {
