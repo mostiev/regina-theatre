@@ -451,7 +451,7 @@ function paint(now) {
     } else if (scene.layer.style.transform) scene.layer.style.transform='';
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
-    const active=!flight && visible && index===Math.round(camera) && (t<.17 || t>.83) && !portrait && !reduced.matches && !document.hidden;
+    const active=visible && weight>0 && !portrait && !reduced.matches && !document.hidden;
     if(scene.video && scene.active!==active){
       scene.active=active;
       if(active) {

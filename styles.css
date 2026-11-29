@@ -279,6 +279,5 @@ main {overflow-x:clip}
   .portrait-room.decoded .portrait-painting {isolation:isolate;will-change:transform}
   .film-world .portrait-room.decoded .portrait-painting {background-image:none}
   .portrait-room.decoded .portrait-painting::before,.portrait-room.decoded .portrait-painting::after {background-image:var(--portrait-art)}
-  .camera-moving .portrait-room .portrait-painting::before,.camera-moving .portrait-room .portrait-painting::after,
   .portrait-room[hidden] .portrait-painting::before,.portrait-room[hidden] .portrait-painting::after {visibility:hidden;animation-play-state:paused}
 }
