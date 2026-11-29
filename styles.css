@@ -152,3 +152,21 @@ main {overflow-x:clip}
   }
   @keyframes mirror-glow {from{filter:brightness(.86)}to{filter:brightness(1.24)}}
 }
+
+@media(max-width:650px) and (orientation:portrait){
+  .portrait-mirror .portrait-painting {transform-origin:60% 28%}
+  .portrait-sky .portrait-painting {background-image:url("assets/theatre/sky-portrait.webp")}
+  .titles:has(.title:nth-child(3).current) {top:72%;text-shadow:0 2px 12px #17121c}
+}
+@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
+  .portrait-sky .portrait-painting::before,.portrait-sky .portrait-painting::after {
+    content:"";position:absolute;inset:0;background:inherit;
+    animation:sky-cloud-drift 9s ease-in-out infinite alternate;
+    mask-image:radial-gradient(ellipse 34% 10.6% at 45% 37.5%,black 64%,transparent 100%);
+  }
+  .portrait-sky .portrait-painting::after {
+    mask-image:radial-gradient(ellipse 24% 6.2% at 64% 51.8%,black 60%,transparent 100%);
+    animation-duration:14s;animation-direction:alternate-reverse;
+  }
+  @keyframes sky-cloud-drift {from{transform:translate(-1.25%,.12%)}to{transform:translate(1.65%,-.24%)}}
+}
