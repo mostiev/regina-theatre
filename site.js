@@ -250,7 +250,7 @@ function prepareTicket(portrait) {
   const kind = portrait ? 'tall' : 'wide';
   if (tickets.has(kind) || reduced.matches) return;
   const plate = new Image(), ticket = new Image();
-  plate.src = 'assets/theatre/tickets/'+kind+'-velvet.webp';
+  plate.src = 'assets/theatre/tickets/'+kind+'-velvet.webp?v=float';
   ticket.src = 'assets/theatre/tickets/'+kind+'-82.webp';
   const wrap = document.createElement('div');
   wrap.className = 'theatre-ticket '+kind;

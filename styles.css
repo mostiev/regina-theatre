@@ -335,11 +335,12 @@ html:has(.reel-player[open]) {overflow:hidden}
 .theatre-ticket.tall {left:40%;top:63%;width:60%;height:20%}
 .film-world .theatre-ticket img {position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
 .theatre-ticket img:last-child {
-  transform-origin:24% 65%;animation:ticket-lift 2.9s ease-in-out infinite alternate;
+  animation:ticket-lift 2.8s ease-in-out infinite alternate;
+  filter:drop-shadow(0 3px 3px rgb(22 9 12 / .45));
 }
 @keyframes ticket-lift {
-  from {transform:translateY(.35%) rotate(.4deg)}
-  to {transform:translateY(-2.4%) rotate(-2.2deg)}
+  from {transform:translate3d(0,-2%,0)}
+  to {transform:translate3d(.5%,-9%,0)}
 }
 .portrait-curtain {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .portrait-curtain[hidden] {display:none}
