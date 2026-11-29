@@ -365,3 +365,6 @@ html:has(.reel-player[open]) {overflow:hidden}
   .leaving-hall .scene.first {animation:leave-hall .65s ease-out both}
   @keyframes leave-hall {from{scale:1}to{scale:1.022}}
 }
+@media (min-width:651px) and (prefers-reduced-motion:no-preference) {
+  .scene.first {will-change:transform;transform:translateZ(0)}
+}
