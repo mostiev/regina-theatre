@@ -505,7 +505,7 @@ function paint(now) {
       const seconds = afishaFilm.currentTime;
       if (seconds > flight.lastMediaTime) flight.lastAdvance = now;
       flight.lastMediaTime = seconds;
-      if (now-flight.lastAdvance > 400) leaveAfisha();
+      if (now-flight.lastAdvance > (seconds > .2 ? 500 : 2200)) leaveAfisha();
       else flight.elapsed = afishaFilm.ended ? flight.duration : seconds*1000;
     }
     if (!flight.movie) flight.elapsed += Math.max(0,Math.min(40,now-previousTime));
@@ -526,7 +526,7 @@ function paint(now) {
   }
   if (flight?.movie) {
     const seconds = flight.elapsed / 1000;
-    afishaFilm.style.opacity = String(clamp(seconds/.20)*clamp((flight.duration/1000-seconds)/.20));
+    afishaFilm.style.opacity = String(Math.max(.001,clamp(seconds/.20)*clamp((flight.duration/1000-seconds)/.20)));
     const arrival = scenes[5];
     if (seconds > 1 && arrival.image.dataset.src) {
       arrival.image.src = arrival.image.dataset.src;
