@@ -257,7 +257,7 @@ function paint(now) {
       lastRawPosition = undefined;
     }
   }
-  const raw = Math.min(stops.length-1,routePosition(scrollY));
+  const raw = Math.min(stops.length-1,routePosition(startingAtEntrance ? 0 : scrollY));
   const target=flight ? camera : reduced.matches ? Math.round(raw) : cameraTarget(raw);
   const elapsed=Math.min(60,Math.max(1,now-previousTime));
   previousTime=now;

@@ -1,5 +1,22 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#122123"><title>Регина Темир-Булат — Возраст в радость</title><link rel="preload" href="assets/theatre/auditorium.webp" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=scene-stream"><script src="passage.js?v=scene-stream" defer></script><script src="site.js?v=scene-stream" defer></script></head>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#122123"><title>Регина Темир-Булат — Возраст в радость</title>
+<script>
+let startingAtEntrance = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+if (startingAtEntrance) {
+  const previousMode = history.scrollRestoration;
+  history.scrollRestoration = 'manual';
+  if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+  window.scrollTo(0, 0);
+  window.addEventListener('pageshow', () => {
+    requestAnimationFrame(() => {
+      window.scrollTo(0, 0);
+      startingAtEntrance = false;
+      history.scrollRestoration = previousMode;
+    });
+  }, {once: true});
+}
+</script>
+<link rel="preload" href="assets/theatre/auditorium.webp" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=scene-stream"><script src="passage.js?v=scene-stream" defer></script><script src="site.js?v=entrance" defer></script></head>
 <body><div class="film-world" aria-hidden="true"><div class="scene first"><img data-src="assets/theatre/auditorium.webp" alt=""></div><div class="scene second"><img data-src="assets/theatre/mirror.webp" alt=""></div><div class="scene third"><img data-src="assets/theatre/sky.webp" alt=""></div>
 <div class="portrait-room portrait-hall"><div class="portrait-painting"></div></div>
 <div class="portrait-room portrait-mirror" hidden><div class="portrait-painting"></div></div>
