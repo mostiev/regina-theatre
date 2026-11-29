@@ -13,6 +13,7 @@ const stops = [
 ];
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
 const portraitHall = world.querySelector('.portrait-hall');
+const portraitMirror = world.querySelector('.portrait-mirror');
 const shade = world.querySelector('.shade');
 const scenes = stops.map(([name], index) => {
   let layer = world.querySelectorAll('.scene')[index];
@@ -128,7 +129,7 @@ if (window.VideoDecoder && context) {
 }
 
 function prepareMove(move) {
-  if (!decoder || !move) return;
+  if (!decoder || !move || (portraitLayout.matches && move === moves[0])) return;
   if (packs.has(move)) {
     const recent = packs.get(move);
     packs.delete(move);
@@ -347,10 +348,18 @@ function paint(now) {
   }
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
-  const hallOpacity = 1 - smooth(clamp((camera-.1)/.35));
-  portraitHall.style.opacity = hallOpacity;
-  portraitHall.hidden = hallOpacity === 0;
-
+  const portraitPassage = portraitLayout.matches && from === 0;
+  const enterMirror = smooth(clamp((camera-.15)/.67));
+  const leaveMirror = smooth(clamp((camera-1.12)/.36));
+  portraitHall.hidden = !portraitPassage || enterMirror === 1;
+  portraitMirror.hidden = !portraitLayout.matches || enterMirror === 0 || leaveMirror === 1;
+  if (!portraitHall.hidden) {
+    portraitHall.firstElementChild.style.transform = 'scale('+(1+.11*enterMirror)+')';
+  }
+  if (!portraitMirror.hidden) {
+    portraitMirror.style.opacity = enterMirror*(1-leaveMirror);
+    portraitMirror.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterMirror)+.04*leaveMirror)+')';
+  }
   scenes.forEach((scene,index)=>{
     const visible=index===from || index===from+1;
     const weight=index===from ? 1-weights : weights;
@@ -360,7 +369,7 @@ function paint(now) {
     }
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
-    const active=visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index===0 && portraitLayout.matches && hallOpacity===1) && !reduced.matches && !document.hidden;
+    const active=visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index<2 && portraitLayout.matches && camera<1.48) && !reduced.matches && !document.hidden;
     if(scene.video && scene.active!==active){
       scene.active=active;
       if(active) {
@@ -376,7 +385,7 @@ function paint(now) {
     if (fraction < .45) prepareMove(moves[from-1]);
   }
   if (reduced.matches || t===0 || t===1) { visibleMove=''; requestedKey=''; }
-  if(reduced.matches) film.style.opacity=0;
+  if(reduced.matches || portraitPassage) { visibleMove=''; requestedKey=''; film.style.opacity=0; }
   else if (t > 0 && t < 1) renderMove(moves[from],t);
   else {
     film.style.opacity = '0';

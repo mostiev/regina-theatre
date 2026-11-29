@@ -119,19 +119,36 @@ main {overflow-x:clip}
   #events + #shop {margin-top:18svh}
 }
 
-.portrait-hall {display:none}
+.portrait-room {display:none}
 @media(max-width:650px) and (orientation:portrait){
-  .portrait-hall:not([hidden]) {display:grid;place-items:center;position:absolute;inset:0;overflow:hidden}
+  .portrait-room:not([hidden]) {display:grid;place-items:center;position:absolute;inset:0;overflow:hidden}
   .portrait-painting {position:relative;flex:none;width:100%;height:max(100%,216.67vw);background:url("assets/theatre/auditorium-portrait.webp") center/100% 100%;grid-area:1/1}
-  .portrait-hall {grid-template:100% / 100%}
-  .portrait-hall:not([hidden]) ~ .shade {background:transparent}
-  .portrait-hall::after {content:"";position:absolute;inset:0;background:linear-gradient(180deg,#10131599,transparent 10%,transparent 60%,#100c1680 91%,#100c16aa)}
+  .portrait-room {grid-template:100% / 100%}
+  .portrait-room:not([hidden]) ~ .shade {background:transparent}
+  .portrait-room::after {content:"";position:absolute;inset:0;background:linear-gradient(180deg,#10131599,transparent 10%,transparent 60%,#100c1680 91%,#100c16aa)}
   .titles:has(.title:first-child.current) {top:62%;left:6vw;max-width:88vw;text-shadow:0 1px 5px #171214,0 1px 16px #100910}
   .titles .title:first-child .joy-line {display:block;white-space:nowrap}
   .titles .title:first-child h1 {max-width:10ch;font-size:clamp(2.4rem,9.6vw,4rem)}
   .title:first-child .tour-line {font-size:clamp(1.05rem,5vw,1.7rem)}
 }
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
-  .portrait-painting::after {content:"";position:absolute;inset:0;background:inherit;mask-image:radial-gradient(ellipse 20% 6.8% at 50% 41%,#000 48%,transparent 100%);animation:portrait-clouds 7s ease-in-out infinite alternate}
+  .portrait-hall .portrait-painting::after {content:"";position:absolute;inset:0;background:inherit;mask-image:radial-gradient(ellipse 20% 6.8% at 50% 41%,#000 48%,transparent 100%);animation:portrait-clouds 7s ease-in-out infinite alternate}
   @keyframes portrait-clouds {from{transform:translate(-.8%,.09%)}to{transform:translate(.9%,-.15%)}}
+}
+
+@media(max-width:650px) and (orientation:portrait){
+  .portrait-mirror .portrait-painting {background-image:url("assets/theatre/mirror-portrait.webp")}
+  .titles:has(.title:nth-child(2).current) {top:66%;text-shadow:0 2px 12px #10101d}
+}
+@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
+  .portrait-mirror .portrait-painting::after {
+    content:"";position:absolute;inset:0;background:inherit;
+    mask-image:radial-gradient(ellipse 7% 3.5% at 35% 16.5%,black,transparent),
+      radial-gradient(ellipse 8% 4% at 87% 16%,black,transparent),
+      radial-gradient(ellipse 8% 4% at 29% 25%,black,transparent),
+      radial-gradient(ellipse 8% 4% at 89% 25%,black,transparent),
+      radial-gradient(ellipse 8% 4% at 30% 34%,black,transparent);
+    animation:mirror-glow 3.8s ease-in-out infinite alternate;
+  }
+  @keyframes mirror-glow {from{filter:brightness(.86)}to{filter:brightness(1.24)}}
 }
