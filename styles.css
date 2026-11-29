@@ -275,7 +275,8 @@ main {overflow-x:clip}
   .portrait-room.decoded[hidden] {opacity:0!important;pointer-events:none}
   .portrait-painting > img {position:absolute;inset:0;width:100%;height:100%;z-index:-1;transform:translateZ(0)}
   .portrait-room.decoded .portrait-painting {isolation:isolate;will-change:transform}
-  .camera-moving .portrait-room.decoded .portrait-painting {background-image:none}
+  .film-world .portrait-room.decoded .portrait-painting {background-image:none}
+  .portrait-room.decoded .portrait-painting::before,.portrait-room.decoded .portrait-painting::after {background-image:var(--portrait-art)}
   .camera-moving .portrait-room .portrait-painting::before,.camera-moving .portrait-room .portrait-painting::after,
   .portrait-room[hidden] .portrait-painting::before,.portrait-room[hidden] .portrait-painting::after {visibility:hidden;animation-play-state:paused}
 }

@@ -154,7 +154,9 @@ function preparePortrait(index, priority = 'auto') {
   image.src = 'assets/theatre/'+stops[index][0]+'-portrait.webp';
   image.decode().then(() => {
     image.alt = '';
-    portraitRooms[index].firstElementChild.prepend(image);
+    const painting = portraitRooms[index].firstElementChild;
+    painting.style.setProperty('--portrait-art','url("'+image.src+'")');
+    painting.prepend(image);
     portraitRooms[index].classList.add('decoded');
     entry.ready = true;
     schedule();
@@ -179,16 +181,28 @@ function hideRoom(room, hidden) {
 }
 
 // Keep the painted doorway in place until the next room can actually be drawn.
-let portraitPosition, stagedRoom;
+let portraitPosition, stagedRoom, lastPortrait;
+let portraitVelocity = 0;
 function portraitView(target, elapsed) {
   preparePortrait(Math.round(target));
   if (portraitPosition === undefined || reduced.matches) portraitPosition = target;
   const distance = target - portraitPosition;
-  if (!distance) return target;
-  const limit = Math.min(elapsed,32)*.0025;
-  const next = portraitPosition + Math.sign(distance)*Math.min(Math.abs(distance),limit);
+  if (!distance) {
+    portraitVelocity = 0;
+    return target;
+  }
+  // Spread catch-up over several frames after a slow paint or a delayed image.
+  const dt = elapsed > 36 ? 18 : elapsed;
+  const direction = Math.sign(distance);
+  const speed = Math.min(.0025,Math.max(0,portraitVelocity*direction)+.000006*dt);
+  const step = direction*Math.min(Math.abs(distance),speed*dt);
+  const next = portraitPosition + step;
   const incoming = preparePortrait(distance > 0 ? Math.ceil(next) : Math.floor(next));
-  if (!incoming.ready && !(incoming.retryAt && incoming.attempts >= 3)) return portraitPosition;
+  if (!incoming.ready && !(incoming.retryAt && incoming.attempts >= 3)) {
+    portraitVelocity = 0;
+    return portraitPosition;
+  }
+  portraitVelocity = step/dt;
   portraitPosition = next;
   if (portraitPosition !== target) schedule();
   return portraitPosition;
@@ -325,11 +339,15 @@ function paint(now) {
       stagedRoom = stageIndex;
       portraitRooms.forEach((room,index)=>room.classList.toggle('nearby',Math.abs(index-stageIndex)<=1));
     }
+    // A fully painted room already covers the viewport. Draw a backup only across a missing asset.
+    const needsBackup = !preparedPortraits.get(from)?.ready || (fraction>0 && !preparedPortraits.get(from+1)?.ready);
+    if (needsBackup && lastPortrait) portraitBackdrop.style.backgroundImage = 'url("'+lastPortrait.src+'")';
+    if (portraitBackdrop.hidden !== !needsBackup) portraitBackdrop.hidden = !needsBackup;
     const current = preparePortrait(nearest);
     if (current?.ready) {
       if ((!moving && world.dataset.backdrop !== stops[nearest][0]) || !world.classList.contains('portrait-base')) {
         world.dataset.backdrop = stops[nearest][0];
-        portraitBackdrop.style.backgroundImage = 'url("'+current.image.src+'")';
+        lastPortrait = current.image;
       }
       world.classList.add('portrait-base');
       warmPortraits(nearest);
