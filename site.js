@@ -13,6 +13,7 @@ const stops = [
 ];
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
 const portraitHall = world.querySelector('.portrait-hall');
+const portraitWorkshop = world.querySelector('.portrait-workshop');
 const portraitFoyer = world.querySelector('.portrait-foyer');
 const portraitRehearsal = world.querySelector('.portrait-rehearsal');
 const portraitArchive = world.querySelector('.portrait-archive');
@@ -134,7 +135,7 @@ if (window.VideoDecoder && context) {
 }
 
 function prepareMove(move) {
-  if (!decoder || !move || (portraitLayout.matches && moves.indexOf(move) < 5)) return;
+  if (!decoder || !move || (portraitLayout.matches && moves.indexOf(move) < 6)) return;
   if (packs.has(move)) {
     const recent = packs.get(move);
     packs.delete(move);
@@ -353,14 +354,16 @@ function paint(now) {
   }
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
-  const portraitPassage = portraitLayout.matches && from < 5;
+  const portraitPassage = portraitLayout.matches && from < 6;
   const enterMirror = smooth(clamp((camera-.15)/.67));
   const enterSky = smooth(clamp((camera-1.12)/.71));
   const enterArchive = smooth(clamp((camera-2.06)/.55));
   const throughArch = smooth(clamp((camera-3.46)/.38));
   const throughDoors = smooth(clamp((camera-4.46)/.38));
   const doorZoom = 1 + 13*throughDoors*throughDoors;
-  const leaveFoyer = smooth(clamp((camera-5.12)/.36));
+  const foyerArch = smooth(clamp((camera-5.24)/.54));
+  const archZoom = 1+12*foyerArch*foyerArch;
+  const leaveWorkshop = smooth(clamp((camera-6.12)/.36));
   portraitHall.hidden = !portraitLayout.matches || enterMirror === 1;
   portraitMirror.hidden = !portraitLayout.matches || enterMirror === 0 || enterSky === 1;
   if (!portraitHall.hidden) {
@@ -389,7 +392,7 @@ function paint(now) {
     portraitRehearsal.style.opacity = smooth(clamp(throughArch/.22));
     portraitRehearsal.firstElementChild.style.transform = 'scale('+(doorZoom+.1*rim)+')';
   }
-  portraitFoyer.hidden = !portraitLayout.matches || throughDoors === 0 || leaveFoyer === 1;
+  portraitFoyer.hidden = !portraitLayout.matches || throughDoors === 0 || foyerArch === 1;
   if (!portraitFoyer.hidden) {
     // Project the painted door opening about the same pivot as the camera zoom.
     const left = Math.max(0,79.5-8.8*doorZoom);
@@ -398,8 +401,21 @@ function paint(now) {
     const bottom = Math.max(0,50+(9.2-9.2*doorZoom)*paintingHeightRatio);
     portraitFoyer.style.clipPath = throughDoors === 1 ? 'none' :
       'inset('+top+'% '+right+'% '+bottom+'% '+left+'%)';
-    portraitFoyer.style.opacity = smooth(clamp(throughDoors/.25))*(1-leaveFoyer);
-    portraitFoyer.firstElementChild.style.transform = 'scale('+(1+.06*(1-throughDoors)+.04*leaveFoyer)+')';
+    portraitFoyer.style.opacity = smooth(clamp(throughDoors/.25));
+    portraitFoyer.firstElementChild.style.transform = 'scale('+(archZoom+.06*(1-throughDoors))+')';
+  }
+  portraitWorkshop.hidden = !portraitLayout.matches || foyerArch === 0 || leaveWorkshop === 1;
+  if (!portraitWorkshop.hidden) {
+    // Keep the reveal inside the far arch as its painted jambs move out of frame.
+    const left = Math.max(0,59-7*archZoom);
+    const right = Math.max(0,41-7*archZoom);
+    const top = Math.max(0,50-5.3*archZoom*paintingHeightRatio);
+    const bottom = Math.max(0,50-6*archZoom*paintingHeightRatio);
+    const curve = 10*(1-foyerArch);
+    portraitWorkshop.style.clipPath = foyerArch === 1 ? 'none' :
+      'inset('+top+'% '+right+'% '+bottom+'% '+left+'% round '+curve+'% '+curve+'% 0 0)';
+    portraitWorkshop.style.opacity = smooth(clamp(foyerArch/.23))*(1-leaveWorkshop);
+    portraitWorkshop.firstElementChild.style.transform = 'scale('+(1+.06*(1-foyerArch)+.04*leaveWorkshop)+')';
   }
   scenes.forEach((scene,index)=>{
     const visible=index===from || index===from+1;
@@ -410,7 +426,7 @@ function paint(now) {
     }
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
-    const active=visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index<6 && portraitLayout.matches && camera<5.48) && !reduced.matches && !document.hidden;
+    const active=visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index<7 && portraitLayout.matches && camera<6.48) && !reduced.matches && !document.hidden;
     if(scene.video && scene.active!==active){
       scene.active=active;
       if(active) {

@@ -116,7 +116,7 @@ main {overflow-x:clip}
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
   .journey {height:280svh}
   .journey + #about {margin-top:90svh}
-  #events + #shop {margin-top:18svh}
+  #events + #shop {margin-top:150svh}
 }
 
 .portrait-room {display:none}
@@ -225,4 +225,23 @@ main {overflow-x:clip}
     animation-duration:5.7s;animation-delay:-2.2s;
   }
   @keyframes chandelier-light {0%{opacity:.12}38%{opacity:.72}64%{opacity:.48}100%{opacity:.92}}
+}
+
+@media(max-width:650px) and (orientation:portrait){
+  .portrait-foyer .portrait-painting {transform-origin:59% 50%}
+  .portrait-workshop .portrait-painting {background-image:url("assets/theatre/workshop-portrait.webp")}
+}
+@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
+  .portrait-workshop .portrait-painting::before,.portrait-workshop .portrait-painting::after {
+    content:"";position:absolute;inset:0;background:inherit;
+    transform-origin:35% 16.2%;
+    clip-path:polygon(24% 16.2%,45% 16.2%,48% 41%,41% 46%,40% 56%,30% 56%,29% 46%,22% 43%);
+    animation:marionette-sway 4.5s ease-in-out infinite alternate;
+  }
+  .portrait-workshop .portrait-painting::after {
+    transform-origin:67% 16.2%;
+    clip-path:polygon(56% 16.2%,77% 16.2%,82% 44.5%,72% 47%,72% 56%,64% 56%,63% 47%,52% 44%);
+    animation-duration:5.6s;animation-delay:-2.7s;
+  }
+  @keyframes marionette-sway {from{transform:skewX(-.72deg)}to{transform:skewX(.86deg)}}
 }
