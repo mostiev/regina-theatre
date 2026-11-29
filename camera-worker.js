@@ -3,13 +3,13 @@
 const strips = new Map();
 let contexts, root, names, manifest, target, decoder, decoding = false;
 let frames = new Map(), activeRoom, shown = -1, lastDirection = 1;
-let stopped = false;
+let acceleration, stopped = false;
 let painted = [-1,-1];
 
-function fail() {
+function fail(reason) {
   if (stopped) return;
   stopped = true;
-  postMessage({type:'error'});
+  postMessage({type:'error',decoder:reason==='decoder'});
   close();
 }
 
@@ -63,11 +63,11 @@ function openRoom(index, info) {
   shown = -1;
   const description = Uint8Array.from(info.config.match(/../g), value => parseInt(value,16));
   decoder = new VideoDecoder({
-    output(frame) { frames.set(frame.timestamp,frame); },
-    error:fail
+    output(frame) { frames.set(Math.round(frame.timestamp*24/1e6),frame); },
+    error() { fail('decoder'); }
   });
   decoder.configure({codec:'avc1.' + info.config.slice(2,8), description,
-    optimizeForLatency:true, hardwareAcceleration:'prefer-hardware'});
+    optimizeForLatency:true, hardwareAcceleration:acceleration});
 }
 
 function present(point) {
@@ -111,12 +111,12 @@ async function render() {
         frames.delete(time);
       }
       for (let i=group; i<Math.min(group+size,info.sizes.length); i++) {
-        decoder.decode(new EncodedVideoChunk({type:i===group?'key':'delta',timestamp:i,
+        decoder.decode(new EncodedVideoChunk({type:i===group?'key':'delta',timestamp:Math.round(i*1e6/24),duration:41667,
           data:bytes.subarray(offsets[i],offsets[i+1])}));
       }
       await decoder.flush();
     }
-  } catch { fail(); }
+  } catch (error) { fail(error.name==='EncodingError' || error.name==='NotSupportedError' ? 'decoder' : null); }
   finally { decoding = false; }
 }
 onmessage = ({data}) => {
@@ -124,6 +124,7 @@ onmessage = ({data}) => {
     contexts = data.surfaces.map(canvas => canvas.getContext('2d',{alpha:false}));
     if (contexts.some(ctx => !ctx) || typeof VideoDecoder === 'undefined') return fail();
     root = data.root;
+    acceleration = data.acceleration;
     names = data.names;
     manifest = fetch(root + '/index.json').then(response => {
       if (!response.ok) throw Error(response.status);

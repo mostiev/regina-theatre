@@ -385,7 +385,7 @@ function scrubRooms(view, moving, now) {
 }
 // Modern desktop browsers paint the requested HD pose in a dedicated worker.
 let filmCamera;
-function startFilmCamera() {
+function startFilmCamera(software = false) {
   if (!scrollAllowed() || filmCamera) return;
   if (!window.Worker || !window.VideoDecoder || !HTMLCanvasElement.prototype.transferControlToOffscreen) {
     prepareClip(0,false,'high');
@@ -400,7 +400,14 @@ function startFilmCamera() {
   });
   const state = {canvases, width:1920, index:-1, shown:null, request:'', warmed:-1, failed:false, draws:0};
   filmCamera = state;
-  function fallback() {
+  function fallback(codecFailed = false) {
+    if (filmCamera!==state) return;
+    if (codecFailed===true && !software && scrollAllowed()) {
+      stopFilmCamera();
+      startFilmCamera(true);
+      schedule();
+      return;
+    }
     state.failed = true;
     state.worker?.terminate();
     film.style.opacity = '0';
@@ -408,16 +415,16 @@ function startFilmCamera() {
   }
   try {
     const surfaces = canvases.map(canvas => canvas.transferControlToOffscreen());
-    const worker = state.worker = new Worker('camera-worker.js?v=film-strip');
+    const worker = state.worker = new Worker('camera-worker.js?v=film-flight');
     worker.onerror = fallback;
     worker.onmessage = ({data}) => {
-      if (data.type === 'error') return fallback();
+      if (data.type === 'error') return fallback(data.decoder);
       state.index = data.index;
       state.shown = data.point;
       state.draws++;
       schedule();
     };
-    worker.postMessage({type:'init', surfaces, names:moves,
+    worker.postMessage({type:'init', surfaces, names:moves, acceleration:software ? 'prefer-software' : 'prefer-hardware',
       root:new URL('assets/theatre/film',document.baseURI).href},surfaces);
   } catch { fallback(); }
 }
@@ -622,7 +629,7 @@ function portraitView(target, elapsed) {
   if (portraitPosition === undefined || reduced.matches) portraitPosition = target;
   const distance = target - portraitPosition;
   if (!distance) return target;
-  const limit = .00165*elapsed;
+  const limit = elapsed*Math.max(.00165,Math.abs(distance)/150);
   const next = portraitPosition + Math.sign(distance)*Math.min(Math.abs(distance),limit);
   const incoming = preparePortrait(distance > 0 ? Math.ceil(next) : Math.floor(next));
   if (!incoming.ready && !(incoming.retryAt && incoming.attempts >= 3)) {
@@ -639,42 +646,35 @@ let restTarget = null;
 let resumeAnchor = null;
 let settleTimer;
 
-function remapFromRest(raw) {
-  if (!resumeAnchor) return raw;
-  const {start, view} = resumeAnchor;
-  const forward = raw > start;
-  const boundary = forward
-    ? Math.min(stops.length - 1, Math.floor(Math.max(start,view)) + 1)
-    : Math.max(0, Math.ceil(Math.min(start,view)) - 1);
-  if ((forward && raw >= boundary) || (!forward && raw <= boundary)) {
-    resumeAnchor = null;
-    return raw;
+function cameraTarget(raw, now) {
+  if (raw !== lastRawPosition) {
+    const jump = lastRawPosition === undefined || Math.abs(raw-lastRawPosition)>1;
+    const direction = Math.sign(raw-lastRawPosition);
+    const reversing = !jump && direction!==lastScrollDirection;
+    if (reversing) turnUntil=now+180;
+    if (jump) resumeAnchor=null;
+    else if (restTarget!==null || (reversing && (raw-camera)*direction<0)) {
+      // Release the previous visual offset over time. Repeated small reversals
+      // must always converge back to the actual page position.
+      resumeAnchor={time:now,offset:camera-lastRawPosition};
+    }
+    lastRawPosition=raw;
+    lastScrollDirection=direction;
+    movingTarget=raw;
+    restTarget=null;
+    clearTimeout(settleTimer);
+    settleTimer=setTimeout(() => {
+      resumeAnchor=null;
+      restTarget=Math.round(movingTarget);
+      schedule();
+    },260);
   }
-  return view + (boundary - view) * ((raw - start) / (boundary - start));
-}
-
-function cameraTarget(raw) {
-  if (raw === lastRawPosition) return restTarget ?? movingTarget;
-  const jump = lastRawPosition === undefined || Math.abs(raw - lastRawPosition) > 1;
-  const direction = Math.sign(raw-lastRawPosition);
-  const reversing = !jump && !portraitLayout.matches && direction!==lastScrollDirection;
-  if (reversing) turnUntil = performance.now()+180;
-  lastScrollDirection = direction;
-  if (jump || reduced.matches) {
-    resumeAnchor = null;
-  } else if (restTarget !== null || (reversing && (raw-camera)*direction<0)) {
-    // Resume from the frame actually on screen, including interrupted settling.
-    resumeAnchor = {start: lastRawPosition, view: camera};
-  }
-  lastRawPosition = raw;
-  restTarget = null;
-  movingTarget = remapFromRest(raw);
-  clearTimeout(settleTimer);
-  settleTimer = setTimeout(() => {
-    restTarget = Math.round(movingTarget);
-    schedule();
-  }, 260);
-  return movingTarget;
+  if (restTarget!==null) return restTarget;
+  if (!resumeAnchor) return movingTarget;
+  const remaining=clamp(1-(now-resumeAnchor.time)/160);
+  if (!remaining) { resumeAnchor=null; return movingTarget; }
+  schedule();
+  return Math.max(0,Math.min(stops.length-1,movingTarget+resumeAnchor.offset*smooth(remaining)));
 }
 
 function routePosition(y) {
@@ -702,14 +702,32 @@ function prepareAfisha() {
   if (!afishaFilm.hasAttribute('src')) afishaFilm.src = 'assets/theatre/travel-hd/afisha.mp4';
 }
 function leaveAfisha() {
-  if (!flight?.movie) return;
-  flight.elapsed = Math.min(flight.duration, afishaFilm.currentTime * 1000);
+  if (!flight?.movie && !flight?.waitingForFilm) return;
+  flight.waitingForFilm = false;
   flight.movie = false;
   world.classList.remove('leaving-hall');
   afishaFilm.pause();
   afishaFilm.style.opacity = '0';
   schedule();
 }
+function joinAfisha() {
+  if (!flight?.waitingForFilm) return;
+  const gap = flight.elapsed-afishaFilm.currentTime*1000;
+  if (Math.abs(gap)>450) {
+    if (!flight.alignedOnce) {
+      flight.alignedOnce=true;
+      afishaFilm.currentTime=flight.elapsed/1000;
+    } else leaveAfisha();
+    return;
+  }
+  flight.waitingForFilm=false;
+  flight.movie=true;
+  flight.clockBias=gap;
+  flight.joinedAt=flight.lastAdvance=performance.now();
+  flight.lastMediaTime=afishaFilm.currentTime;
+  schedule();
+}
+afishaFilm.addEventListener('playing',joinAfisha);
 afishaFilm.addEventListener('error',leaveAfisha);
 portraitLayout.addEventListener('change',leaveAfisha);
 for (const link of document.querySelectorAll('a[href="#events"]')) {
@@ -748,14 +766,15 @@ document.addEventListener('click', event => {
   if (link.hash === '#events' && start < .001 && camera < .001 && !portraitLayout.matches && !navigator.connection?.saveData) {
     flight.duration = afishaDuration;
     prepareAfisha();
-    if (!afishaFilm.error && afishaFilm.readyState>=2) {
+    if (!afishaFilm.error) {
       const route = flight;
-      route.movie = true;
+      route.waitingForFilm=true;
+      afishaFilm.style.opacity='.001';
       world.classList.add('leaving-hall');
-      route.duration = afishaDuration;
-      route.lastAdvance = performance.now();
-      route.lastMediaTime = 0;
       if (afishaFilm.currentTime > .2 || afishaFilm.ended) afishaFilm.currentTime = 0;
+      if (afishaFilm.requestVideoFrameCallback) {
+        afishaFilm.requestVideoFrameCallback(() => { if (flight===route) joinAfisha(); });
+      }
       afishaFilm.play().catch(() => { if (flight === route) leaveAfisha(); });
     }
   }
@@ -856,12 +875,14 @@ function paint(now) {
   frame=0;
   if (document.hidden) return;
   if (flight) {
+    if (flight.waitingForFilm && flight.elapsed>1500) leaveAfisha();
     if (flight.movie) {
       const seconds = afishaFilm.currentTime;
       if (seconds > flight.lastMediaTime) flight.lastAdvance = now;
       flight.lastMediaTime = seconds;
       if (now-flight.lastAdvance > (seconds > .2 ? 500 : 2200)) leaveAfisha();
-      else flight.elapsed = afishaFilm.ended ? flight.duration : seconds*1000;
+      else flight.elapsed = afishaFilm.ended ? flight.duration :
+        seconds*1000 + flight.clockBias*clamp(1-(now-flight.joinedAt)/800);
     }
     if (!flight.movie) flight.elapsed += Math.max(0,Math.min(40,now-previousTime));
     const progress = clamp(flight.elapsed/flight.duration);
@@ -883,7 +904,8 @@ function paint(now) {
   if (flight?.movie) {
     if (scrubTime) hideScrollFilm();
     const seconds = flight.elapsed / 1000;
-    afishaFilm.style.opacity = String(Math.max(.001,clamp(seconds/.20)*clamp((flight.duration/1000-seconds)/.20)));
+    afishaFilm.style.opacity = String(Math.max(.001,clamp((now-flight.joinedAt)/180)*clamp((flight.duration/1000-seconds)/.20)));
+    if (now-flight.joinedAt>=180) film.style.opacity='0';
     const arrival = scenes[5];
     if (seconds > 1 && arrival.image.dataset.src) {
       loadPainting(arrival);
@@ -901,14 +923,15 @@ function paint(now) {
   }
   if (!flight) labelScroll = startingAtEntrance ? 0 : scrollY;
   const raw = Math.min(stops.length-1,routePosition(labelScroll));
-  const target=flight ? camera : reduced.matches ? Math.round(raw) : cameraTarget(raw);
+  const target=flight ? camera : reduced.matches ? Math.round(raw) : cameraTarget(raw,now);
   const elapsed=Math.min(60,Math.max(1,now-previousTime));
   previousTime=now;
   if(camera===undefined || reduced.matches) camera=target;
   else {
     const followTime = now<turnUntil ? 32 : 72;
     const step = (target-camera)*(1-Math.exp(-elapsed/(restTarget===null ? followTime : 205)));
-    const limit = elapsed*(restTarget === null ? .00165 : .00058);
+    const normalSpeed = restTarget===null ? .00165 : .00058;
+    const limit = elapsed*Math.max(normalSpeed,Math.abs(target-camera)/150);
     camera += Math.max(-limit, Math.min(limit,step));
   }
   if(Math.abs(camera-target)<.0004) camera=target;
@@ -983,7 +1006,8 @@ function paint(now) {
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible ? 'visible' : 'hidden';
     const entrance = index===0;
-    const active=visible && (weight>0 && !covered || Math.abs(view-index)<.55) && (entrance || scene.image.naturalWidth>0) && !portrait && !reduced.matches && !document.hidden;
+    const animated = Math.abs(view-index)<.55 || (weight>0 && !covered);
+    const active = visible && animated && (entrance || scene.image.naturalWidth>0) && !reduced.matches;
     updateAmbient(scene,active,ambientFile(scene));
   });
   for (const [index,passage] of passages) {
@@ -1045,6 +1069,7 @@ document.addEventListener('visibilitychange',() => {
       if (scene.active) updateAmbient(scene,false);
     }
     if (scrubTime) hideScrollFilm();
+    if (flight?.waitingForFilm) leaveAfisha();
     if (flight?.movie) afishaFilm.pause();
   } else {
     previousTime=performance.now();
