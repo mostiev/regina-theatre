@@ -254,3 +254,22 @@ main {overflow-x:clip}
   .camera-moving .portrait-room:not([hidden]) .portrait-painting {will-change:transform}
   .camera-moving .portrait-painting::before,.camera-moving .portrait-painting::after {animation-play-state:paused}
 }
+
+@media(max-width:650px) and (orientation:portrait){
+  .portrait-workshop .portrait-painting {transform-origin:50% 68%}
+  .portrait-garden .portrait-painting {background-image:url("assets/theatre/garden-portrait.webp")}
+}
+@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
+  .chapter-window:has(+ .finale) {height:140svh}
+  .portrait-garden .portrait-painting::before,.portrait-garden .portrait-painting::after {
+    content:"";position:absolute;inset:0;background:inherit;
+    mask-image:radial-gradient(ellipse 23% 9% at 16% 41%,black 60%,transparent);
+    transform-origin:1% 50%;animation:garden-leaves 3.8s ease-in-out infinite alternate;
+  }
+  .portrait-garden .portrait-painting::after {
+    mask-image:radial-gradient(ellipse 21% 9% at 89% 47%,black 60%,transparent);
+    transform-origin:99% 55%;animation-duration:4.9s;animation-delay:-2.2s;
+  }
+  @keyframes garden-leaves {from{transform:rotate(-.36deg)}to{transform:rotate(.46deg)}}
+  .camera-moving .portrait-garden .portrait-painting::before,.camera-moving .portrait-garden .portrait-painting::after {animation-play-state:paused}
+}

@@ -13,6 +13,7 @@ const stops = [
 ];
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
 const portraitHall = world.querySelector('.portrait-hall');
+const portraitGarden = world.querySelector('.portrait-garden');
 const portraitWorkshop = world.querySelector('.portrait-workshop');
 const portraitFoyer = world.querySelector('.portrait-foyer');
 const portraitRehearsal = world.querySelector('.portrait-rehearsal');
@@ -85,7 +86,7 @@ function measure() {
 // The browser can fetch byte ranges and seek to nearby keyframes in either direction.
 const passages = new Map();
 function preparePassage(index) {
-  if (index < 0 || index >= moves.length || (portraitLayout.matches && index < 6)) return;
+  if (index < 0 || index >= moves.length || portraitLayout.matches) return;
   if (passages.has(index)) return passages.get(index);
   if (window.VideoDecoder && !portraitLayout.matches) {
     const passage = {indexed:indexedPassage(moves[index],schedule)};
@@ -138,7 +139,7 @@ function renderPassage(index,t) {
 
 const preparedPortraits = new Map();
 function preparePortrait(index) {
-  if (index < 0 || index > 6) return;
+  if (index < 0 || index >= stops.length) return;
   let entry = preparedPortraits.get(index);
   if (entry && (!entry.retryAt || entry.attempts >= 3 || performance.now()<entry.retryAt)) return entry;
   const image = new Image();
@@ -273,7 +274,7 @@ function paint(now) {
   const fraction=clamp(camera-from);
   const portrait = portraitLayout.matches;
   const nearest = Math.round(camera);
-  if (portrait && camera < 6.48) {
+  if (portrait) {
     const current = preparePortrait(nearest);
     if (current?.ready) {
       if (world.dataset.backdrop !== stops[nearest][0] || !world.classList.contains('portrait-base')) {
@@ -289,13 +290,11 @@ function paint(now) {
     const image = scenes[nearest].image;
     if (image.naturalWidth) {
       world.style.backgroundImage = 'url("'+image.src+'")';
-      if (portrait) world.style.setProperty('--backdrop-image','url("'+image.src+'")');
       world.dataset.backdrop = '';
     }
   }
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
-  const portraitPassage = portraitLayout.matches && from < 6;
   const enterMirror = smooth(clamp((camera-.15)/.67));
   const enterSky = smooth(clamp((camera-1.12)/.71));
   const enterArchive = smooth(clamp((camera-2.06)/.55));
@@ -304,7 +303,8 @@ function paint(now) {
   const doorZoom = 1 + 13*throughDoors*throughDoors;
   const foyerArch = smooth(clamp((camera-5.24)/.54));
   const archZoom = 1+12*foyerArch*foyerArch;
-  const leaveWorkshop = smooth(clamp((camera-6.12)/.36));
+  const enterGarden = portrait && preparedPortraits.get(7)?.ready ? smooth(clamp((camera-6.18)/.62)) : 0;
+  const workshopZoom = 1 + 12*enterGarden*enterGarden;
   portraitHall.hidden = !portraitLayout.matches || enterMirror === 1;
   portraitMirror.hidden = !portraitLayout.matches || enterMirror === 0 || enterSky === 1;
   if (!portraitHall.hidden) {
@@ -345,7 +345,7 @@ function paint(now) {
     portraitFoyer.style.opacity = smooth(clamp(throughDoors/.25));
     portraitFoyer.firstElementChild.style.transform = 'scale('+(archZoom+.06*(1-throughDoors))+')';
   }
-  portraitWorkshop.hidden = !portraitLayout.matches || foyerArch === 0 || leaveWorkshop === 1;
+  portraitWorkshop.hidden = !portraitLayout.matches || foyerArch === 0 || enterGarden === 1;
   if (!portraitWorkshop.hidden) {
     // Keep the reveal inside the far arch as its painted jambs move out of frame.
     const left = Math.max(0,59-7*archZoom);
@@ -355,13 +355,24 @@ function paint(now) {
     const curve = 10*(1-foyerArch);
     portraitWorkshop.style.clipPath = foyerArch === 1 ? 'none' :
       'inset('+top+'% '+right+'% '+bottom+'% '+left+'% round '+curve+'% '+curve+'% 0 0)';
-    portraitWorkshop.style.opacity = smooth(clamp(foyerArch/.23))*(1-leaveWorkshop);
-    portraitWorkshop.firstElementChild.style.transform = 'scale('+(1+.06*(1-foyerArch)+.04*leaveWorkshop)+')';
+    portraitWorkshop.style.opacity = smooth(clamp(foyerArch/.23));
+    portraitWorkshop.firstElementChild.style.transform = 'scale('+(workshopZoom+.06*(1-foyerArch))+')';
+  }
+  portraitGarden.hidden = enterGarden === 0;
+  if (!portraitGarden.hidden) {
+    // Project the miniature garden doorway around its centre in the workshop painting.
+    const side = Math.max(0,50-8*workshopZoom);
+    const top = Math.max(0,50+(18-7*workshopZoom)*paintingHeightRatio);
+    const bottom = Math.max(0,50-(18+7*workshopZoom)*paintingHeightRatio);
+    portraitGarden.style.clipPath = enterGarden === 1 ? 'none' :
+      'inset('+top+'% '+side+'% '+bottom+'% '+side+'% round '+6*(1-enterGarden)+'% '+6*(1-enterGarden)+'% 0 0)';
+    portraitGarden.style.opacity = smooth(clamp(enterGarden/.23));
+    portraitGarden.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterGarden))+')';
   }
   scenes.forEach((scene,index)=>{
     const visible=index===from || index===from+1;
     const weight=index===from ? 1-weights : weights;
-    if ((!portrait || camera>6.05) && Math.abs(index-camera)<1.75 && scene.image.dataset.src) {
+    if (!portrait && Math.abs(index-camera)<1.75 && scene.image.dataset.src) {
       scene.image.src=scene.image.dataset.src;
       delete scene.image.dataset.src;
     }
@@ -371,7 +382,7 @@ function paint(now) {
     } else if (scene.layer.style.transform) scene.layer.style.transform='';
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
-    const active=!flight && visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index<7 && portraitLayout.matches && camera<6.48) && !reduced.matches && !document.hidden;
+    const active=!flight && visible && index===Math.round(camera) && (t<.17 || t>.83) && !portrait && !reduced.matches && !document.hidden;
     if(scene.video && scene.active!==active){
       scene.active=active;
       if(active) {
@@ -382,7 +393,7 @@ function paint(now) {
 
   });
   for (const [index,passage] of passages) {
-    if (Math.abs(index-from)>1 || reduced.matches || (portrait && index<6)) {
+    if (Math.abs(index-from)>1 || reduced.matches || portrait) {
       passages.delete(index);
       if (passage.indexed) passage.indexed.dispose();
       else {
@@ -391,9 +402,9 @@ function paint(now) {
       }
     }
   }
-  if (reduced.matches || portraitPassage || t<=0 || t>=1) {
+  if (reduced.matches || portrait || t<=0 || t>=1) {
     film.style.opacity='0';
-    if (!reduced.matches && !portraitPassage) preparePassage(from);
+    if (!reduced.matches && !portrait) preparePassage(from);
   } else renderPassage(from,t);
   if (!reduced.matches && fraction>.65) preparePassage(from+1);
   const title=Math.min(2,Math.round(camera));
