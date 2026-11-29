@@ -1,0 +1,79 @@
+:root {--paper:#f4efdf;--ink:#19292a;--gold:#f5d79b;--gutter:clamp(1.35rem,6vw,7rem);font-family:Arial,sans-serif;color:var(--ink);background:var(--paper)}
+* {box-sizing:border-box}body,h1,h2,h3,p,figure {margin:0}a {color:inherit;text-decoration:none}a:focus-visible {outline:2px solid currentColor;outline-offset:4px}a:hover {text-decoration:underline;text-underline-offset:.25em}html {scroll-padding-top:2rem}
+header,footer,.stage-foot {display:flex;align-items:center;justify-content:space-between;gap:1rem}header {position:absolute;z-index:5;top:0;width:100%;padding:1.3rem var(--gutter);color:var(--paper);border-bottom:1px solid #ffffff40;background:linear-gradient(#10212480,transparent)}
+.brand,h1,h2,h3,.principles,.menu-list a {font-family:Georgia,"Times New Roman",serif;font-weight:400}.brand {font-size:clamp(1rem,2vw,1.55rem)}nav {display:flex;gap:clamp(.7rem,3vw,2.5rem)}nav a,footer>a:last-child {font-size:.9rem}
+.journey {height:320svh;background:#142323}.stage {position:sticky;top:0;height:100svh;overflow:hidden;isolation:isolate;color:var(--paper)}.scene,.scene img,.shade {position:absolute;inset:0;width:100%;height:100%}.scene {overflow:hidden}.scene img {object-fit:cover;object-position:64% 50%;will-change:transform}.second,.third {opacity:0}.shade {background:linear-gradient(90deg,#081b20b8,transparent 72%),linear-gradient(0deg,#09171c9c,transparent 26%)}
+.titles {position:absolute;left:var(--gutter);top:50%;width:82%;transform:translateY(-50%)}.title {display:none}.title.current {display:block}.caption,.stage-foot {font-size:.78rem;letter-spacing:.14em;text-transform:uppercase}.title .caption {margin-bottom:1.5rem;color:var(--gold)}h1,.title h2 {font-size:clamp(4.2rem,9.7vw,10rem);line-height:.92;letter-spacing:-.055em;text-shadow:0 2px 15px #10202224}i {font-weight:400}.stage-foot {position:absolute;bottom:2rem;left:var(--gutter);right:var(--gutter);letter-spacing:.08em}.progress {height:1px;background:#ffffff60;flex:1;margin:0 2vw;position:relative}.progress b {position:absolute;inset:0;background:var(--gold);transform:scaleX(var(--progress,.015));transform-origin:left}
+.block,footer {padding:clamp(3.5rem,8vw,8rem) var(--gutter)}.block h2 {font-size:clamp(2.6rem,6.2vw,6rem);line-height:1.04;letter-spacing:-.05em}.block .caption {margin-bottom:1rem}.spread,.pair {display:grid;grid-template-columns:1fr 1fr;gap:clamp(1.25rem,5vw,5rem);margin-top:2.5rem}.mount,.film-slot {display:grid;place-items:center;border:1px solid #a99c7f;background:#e7deca;color:#625a4a;font:italic 1.3rem Georgia,serif}.mount {min-height:23rem;outline:1px solid #afa385;outline-offset:-.75rem}.film-slot {aspect-ratio:16/7;margin-top:2rem}.principles {font-size:clamp(2.2rem,4.5vw,4.5rem);line-height:1.1}.dark,.finale {background:var(--ink);color:var(--paper)}.menu-list {margin-top:2.8rem}.menu-list a {display:flex;align-items:center;justify-content:space-between;gap:1rem;border-top:1px solid #f4efdf55;padding:1.25rem 0;font-size:clamp(1.8rem,4vw,3.5rem)}.menu-list span {font:.9rem Arial,sans-serif;text-align:right}.feature {margin:4rem 0 2rem;padding:clamp(2rem,5vw,5rem);background:linear-gradient(90deg,#102023e3,#1020238a),url('assets/theatre/mirror.webp') center/cover}.block h3 {font-size:clamp(1.8rem,3.8vw,3.8rem);line-height:1.05}.block article p {line-height:1.6;margin-top:1rem}.ruled,.pair article {border-top:1px solid #847e6c66}.pair article {padding-top:1.3rem}.cta {display:inline-block;border-bottom:1px solid;margin-top:2rem;padding:.65rem 0}footer {padding-block:2rem}
+@media(max-width:650px){nav a {font-size:.78rem}header{gap:.5rem}.brand{max-width:8rem}.stage-foot {font-size:.65rem;bottom:1.4rem}.titles{top:62%}.shade{background:linear-gradient(0deg,#081b20cf,transparent 80%)}.spread,.pair{grid-template-columns:1fr}.mount{min-height:19rem}.scene img{object-position:65% center}}
+@media(prefers-reduced-motion:reduce){.journey{height:100svh}.stage{position:relative}.scene img{will-change:auto}}
+.art-plane {position:absolute;left:var(--art-left,0px);top:var(--art-top,0px);width:var(--art-width,100%);height:var(--art-height,100%);will-change:transform}
+.art-plane img {width:100%;height:100%;position:absolute;inset:0;object-fit:fill}
+.art-plane .detail {pointer-events:none;mask-image:var(--mask);-webkit-mask-image:var(--mask);animation:brush-motion var(--tempo,10s) ease-in-out infinite alternate;animation-delay:var(--phase,-4s)}
+@keyframes brush-motion {from{transform:translate(0,0)}to{transform:translate(var(--drift-x,1%),var(--drift-y,-.4%))}}
+.art-plane .lamp {animation:lamplight 4.6s ease-in-out infinite alternate}
+@keyframes lamplight {from{filter:brightness(.96)}to{filter:brightness(1.23) saturate(1.08)}}
+.journey.motion-away .detail {animation-play-state:paused}
+.chapter-window {position:relative;height:clamp(12rem,32vw,29rem);overflow:hidden;margin:0;background:var(--ink)}
+.chapter-window img,.chapter-window .sky-motion {position:absolute;inset:-17% 0;width:100%;height:134%;object-fit:cover;object-position:var(--crop,50% 50%);transform:translateY(var(--glide,0px)) scale(1.04)}
+@media(prefers-reduced-motion:no-preference){
+.block.motion-ready>h2,.block.motion-ready>.pair,.block.motion-ready>.spread,.block.motion-ready>.menu-list {transform:translateY(var(--entry,0px));opacity:var(--entry-opacity,1)}
+}
+@media(prefers-reduced-motion:reduce){.art-plane .detail{display:none}.chapter-window img{transform:none}}
+
+.sky-motion {pointer-events:none;opacity:0;transition:opacity .35s}
+.art-plane .sky-motion {position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+.sky-motion.ready {opacity:1}
+@media(prefers-reduced-motion:reduce){.sky-motion{display:none}}
+.camera-move {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center;opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.journey{height:410svh}}
+@media(prefers-reduced-motion:reduce){.camera-move{display:none}}
+
+/* A single painted set stays behind the reading surface through the final cue. */
+.film-world {position:fixed;inset:0;overflow:hidden;isolation:isolate;background:var(--ink);pointer-events:none}
+main,footer {position:relative}
+.journey,.stage,.chapter-window {background:transparent}
+.block {
+  position:relative;isolation:isolate;box-sizing:border-box;
+  width:min(42rem,54%);padding:clamp(3rem,7vh,6rem) var(--gutter);
+  color:#fff9e9;background:transparent;border:0;
+  text-shadow:0 1px 4px #0d0d0c,0 2px 12px #14120e;
+}
+.block::before {
+  content:"";position:absolute;z-index:-1;pointer-events:none;inset:-9% -16% -9% -14%;
+  background:radial-gradient(ellipse closest-side,#0d1619e8 0%,#0d1619cf 55%,#0d161982 78%,transparent 100%);
+}
+.block.dark,.block.finale {margin-left:auto}
+.block+.block {margin-top:clamp(2rem,9vh,7rem)}
+.block .spread,.block .pair {display:block}
+.block .pair article {border:0;padding:0;margin-top:2rem}
+.block .feature {padding:0;background:transparent;border:0}
+.mount:has(>figcaption:only-child),.film-slot:has(>figcaption:only-child) {display:none}
+.menu-list a {border:0;padding:.6rem 0}
+.chapter-window {height:clamp(12rem,48vh,34rem)}
+footer {color:var(--paper);background:linear-gradient(transparent,#101b1ce8);text-shadow:0 1px 4px #000}
+.travel-frame canvas {display:block;width:100%;height:100%;object-fit:cover;object-position:65% center}
+@media(max-width:650px){
+  .block {width:94%;padding:3rem 1.5rem}
+  .block::before {inset:-10% -4% -10% -15%}
+  .chapter-window {height:32svh}
+}
+@media(prefers-reduced-motion:reduce){.chapter-window{height:8rem}}
+.title h1 {max-width:13ch;font-size:clamp(3.35rem,7.6vw,8rem);text-wrap:balance}
+.tour-line {margin-top:.72em;font:italic clamp(1.65rem,3.3vw,3.6rem)/1.1 Georgia,serif;color:var(--gold)}
+.film-world .scene {opacity:0}
+.film-world .first {opacity:1}
+.travel-frame img {display:block;width:var(--sheet-width);height:var(--sheet-height);max-width:none;will-change:transform}
+.travel-frame {overflow:hidden;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0}
+@media(prefers-reduced-motion:reduce){.travel-frame{display:none}}
+.ambient-film {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center;opacity:0;transition:opacity .35s}
+.ambient-film.ready {opacity:1}
+.film-world .scene img {object-position:65% center}
+@media(prefers-reduced-motion:reduce){.ambient-film{display:none}}
+
+@media(prefers-reduced-motion:no-preference){
+  .journey + #about {margin-top:32svh}
+  #events + #shop {margin-top:46svh}
+}
+
+main {overflow-x:clip}
