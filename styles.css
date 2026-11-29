@@ -379,3 +379,31 @@ html:has(.reel-player[open]) {overflow:hidden}
 }
 
 .film-world .scene.prepared {will-change:transform,opacity}
+
+/* The aperture follows the painted proscenium. Only the two banks of sky move. */
+.entrance-clouds {
+  --sky:url("assets/theatre/clouds/wide-sky.webp");
+  --opening:url("assets/theatre/clouds/wide-opening.png");
+  position:absolute;overflow:hidden;pointer-events:none;
+  -webkit-mask:var(--opening) center/100% 100% no-repeat;
+  mask:var(--opening) center/100% 100% no-repeat;
+}
+.portrait-hall .entrance-clouds {
+  --sky:url("assets/theatre/clouds/tall-sky.webp");
+  --opening:url("assets/theatre/clouds/tall-opening.png");
+  z-index:1;
+}
+.entrance-clouds::before,.entrance-clouds::after {
+  content:"";position:absolute;inset:0;background:var(--sky) center/100% 100% no-repeat;
+  animation:entrance-sky-drift 7s ease-in-out -3.5s infinite alternate;
+}
+.entrance-clouds::after {
+  -webkit-mask-image:linear-gradient(110deg,black 34%,transparent 62%);
+  mask-image:linear-gradient(110deg,black 34%,transparent 62%);
+  animation-duration:4.8s;animation-delay:-2.4s;
+}
+@keyframes entrance-sky-drift {
+  from {transform:translate3d(-5%,.6%,0)}
+  to {transform:translate3d(5%,-.6%,0)}
+}
+@media(prefers-reduced-motion:reduce){.entrance-clouds{display:none}}

@@ -43,47 +43,38 @@ const portraitDetails = [
   [0.162, 0.14, 0.813, 0.642],
   [0, 0.2, 1, 0.64],
 ];
-function createAmbientFilm(rect) {
-  const video = document.createElement('video');
-  video.muted = video.defaultMuted = true;
-  video.loop = video.playsInline = true;
-  video.preload = 'none';
-  video.className = 'ambient-film';
-  video.addEventListener('playing', () => video.classList.add('ready'));
+function attachAmbient(scene, parent, index, rect) {
+  const entrance = index===0;
+  const surface = document.createElement(entrance ? 'div' : 'video');
   if (rect) {
     const [left,top,right,bottom] = rect;
-    Object.assign(video.style,{left:left*100+'%',top:top*100+'%',width:(right-left)*100+'%',height:(bottom-top)*100+'%'});
+    Object.assign(surface.style,{left:left*100+'%',top:top*100+'%',width:(right-left)*100+'%',height:(bottom-top)*100+'%'});
   }
-  return video;
+  parent.append(surface);
+  if (entrance) {
+    surface.className = 'entrance-clouds';
+    surface.hidden = true;
+    scene.clouds = surface;
+    return scene;
+  }
+  surface.muted = surface.defaultMuted = surface.loop = surface.playsInline = true;
+  surface.preload = 'none';
+  surface.className = 'ambient-film';
+  surface.addEventListener('playing', () => surface.classList.add('ready'));
+  scene.video = surface;
+  return recoverAmbient(scene);
 }
 
-function showCloudFallback(scene) {
-  if (!scene.cloudSource || !scene.active || scene.cloudImage || reduced.matches || document.hidden) return;
-  const image = new Image();
-  image.alt = '';
-  image.className = 'ambient-film ready';
-  image.style.cssText = scene.video.style.cssText;
-  image.src = scene.cloudSource;
-  scene.video.after(image);
-  scene.cloudImage = image;
-}
-function hideCloudFallback(scene) {
-  scene.cloudImage?.remove();
-  scene.cloudImage = null;
-}
 function playAmbient(scene) {
   const video = scene.video;
-  if (!scene.active || document.hidden || reduced.matches || !video.paused || scene.starting) return;
+  if (!video || !scene.active || document.hidden || reduced.matches || !video.paused || scene.starting) return;
   scene.starting = true;
-  video.play().catch(error => {
-    if (error.name !== 'AbortError') showCloudFallback(scene);
-  }).finally(() => { scene.starting = false; });
+  video.play().catch(() => {}).finally(() => { scene.starting = false; });
 }
 
 function recoverAmbient(scene) {
   const {video} = scene;
   let videoFailures = 0;
-  if (scene.cloudSource) video.addEventListener('playing', () => hideCloudFallback(scene));
   // Safari can pause muted video while its scene is covered by a transition.
   // The scene may stay active when it becomes visible again.
   video.addEventListener('pause', () => {
@@ -92,7 +83,6 @@ function recoverAmbient(scene) {
   video.addEventListener('canplay', () => playAmbient(scene));
   video.addEventListener('error', () => {
     video.classList.remove('ready');
-    showCloudFallback(scene);
     if (++videoFailures > 2) return;
     setTimeout(() => {
       if (scene.active) { video.load(); playAmbient(scene); }
@@ -103,6 +93,11 @@ function recoverAmbient(scene) {
 }
 
 function updateAmbient(scene, active, source) {
+  if (scene.clouds) {
+    if (scene.active !== active) scene.clouds.hidden = !active;
+    scene.active = active;
+    return;
+  }
   if (scene.active === active) {
     if (active && scene.video.paused && performance.now()>=(scene.retryAfter || 0)) {
       scene.retryAfter = performance.now()+1000;
@@ -114,7 +109,6 @@ function updateAmbient(scene, active, source) {
   const video = scene.video;
   if (!active) {
     video.pause();
-    if (scene.cloudImage) hideCloudFallback(scene);
     return;
   }
   if (!video.hasAttribute('src') || video.error) video.src = source;
@@ -141,11 +135,7 @@ const scenes = stops.map(([name], index) => {
     if (imageFailures > 2) return;
     setTimeout(() => { image.dataset.src = image.src; schedule(); },1500*imageFailures);
   });
-  const video = createAmbientFilm();
-  const scene = {name,layer,image,video,active:false};
-  if (index===0) scene.cloudSource = 'assets/theatre/cinema/auditorium-clouds.webp';
-  layer.append(video);
-  return recoverAmbient(scene);
+  return attachAmbient({name,layer,image,active:false},layer,index);
 });
 const film = document.createElement('div');
 film.className = 'travel-frame';
@@ -163,7 +153,7 @@ function measure() {
   if (!portraitLayout.matches) {
     const width = world.clientWidth, height = world.clientHeight;
     for (const [index,scene] of scenes.entries()) {
-      const {video} = scene;
+      const surface = scene.clouds || scene.video;
       const artWidth = scene.image.naturalWidth || 3840;
       const artHeight = scene.image.naturalHeight || (index === 0 ? 1920 : 2161);
       const [left,top,right,bottom] = landscapeDetails[index];
@@ -171,11 +161,10 @@ function measure() {
       const w = (right-left)*artWidth, h = (bottom-top)*artHeight;
       const scale = Math.max(width/artWidth,height/artHeight);
       // Match the still image's object-fit: cover and 65% horizontal position.
-      video.style.left = ((width-artWidth*scale)*.65+x*scale)+'px';
-      video.style.top = ((height-artHeight*scale)*.5+y*scale)+'px';
-      video.style.width = w*scale+'px';
-      video.style.height = h*scale+'px';
-      if (scene.cloudImage) scene.cloudImage.style.cssText = video.style.cssText;
+      surface.style.left = ((width-artWidth*scale)*.65+x*scale)+'px';
+      surface.style.top = ((height-artHeight*scale)*.5+y*scale)+'px';
+      surface.style.width = w*scale+'px';
+      surface.style.height = h*scale+'px';
       const ticket = index===0 && tickets.get('wide');
       if (ticket) {
         ticket.style.left = ((width-artWidth*scale)*.65+.63*artWidth*scale)+'px';
@@ -420,11 +409,9 @@ function renderPassage(index,t) {
 }
 
 const portraitRooms = [...world.querySelectorAll('.portrait-room')];
-const portraitFilms = portraitRooms.map((room,index) => {
-  const video = createAmbientFilm(portraitDetails[index]);
-  room.firstElementChild.append(video);
-  return recoverAmbient({video,active:false,cloudSource:index===0 ? 'assets/theatre/cinema/auditorium-portrait-clouds.webp' : null});
-});
+const portraitFilms = portraitRooms.map((room,index) =>
+  attachAmbient({active:false},room.firstElementChild,index,portraitDetails[index])
+);
 function resumeVisibleFilms() {
   if (reduced.matches || document.hidden) return;
   for (const scene of [...scenes,...portraitFilms]) {
