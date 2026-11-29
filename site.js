@@ -21,44 +21,44 @@ const portraitArchive = world.querySelector('.portrait-archive');
 const portraitSky = world.querySelector('.portrait-sky');
 const portraitMirror = world.querySelector('.portrait-mirror');
 const shade = world.querySelector('.shade');
-// Original painting size followed by the animated rectangle in source pixels.
-const detailRegions = {
-  auditorium: [1774, 887, 1070, 168, 454, 316],
-  mirror: [1672, 941, 954, 26, 692, 326],
-  sky: [1672, 941, 776, 0, 896, 598],
-  archive: [1672, 941, 160, 318, 496, 622],
-  rehearsal: [1672, 941, 90, 0, 434, 672],
-  foyer: [1672, 941, 854, 0, 386, 450],
-  workshop: [1672, 941, 790, 0, 320, 392],
-  garden: [1672, 941, 402, 0, 1270, 612],
-};
-const scenes = stops.map(([name], index) => {
-  let layer = world.querySelectorAll('.scene')[index];
-  if (!layer) {
-    layer = document.createElement('div');
-    layer.className = 'scene';
-    const img = new Image();
-    img.alt = '';
-    img.decoding = 'async';
-    img.dataset.src = 'assets/theatre/' + name + '.webp?v=canvas2';
-    layer.append(img);
-    portraitHall.before(layer);
-  }
-  const image = layer.querySelector('img');
-  image.addEventListener('load',schedule);
-  let imageFailures = 0;
-  image.addEventListener('error',() => {
-    if (++imageFailures > 2) return;
-    setTimeout(() => { image.dataset.src = image.src; schedule(); },1500*imageFailures);
-  });
+// Normalized rectangles in the corresponding paintings. Each film contains actual
+// generated frames registered to these coordinates, with its perimeter feathered offline.
+const landscapeDetails = [
+  [0.564, 0.16, 0.9, 0.6],
+  [0.55, 0, 1, 0.48],
+  [0.42, 0, 1, 0.75],
+  [0.04, 0.3, 0.43, 0.99],
+  [0.025, 0, 0.345, 0.83],
+  [0.47, 0, 0.77, 0.57],
+  [0.445, 0.015, 0.69, 0.438],
+  [0.16, 0, 1, 0.79],
+];
+const portraitDetails = [
+  [0.225, 0.335, 0.76, 0.51],
+  [0.185, 0.09, 0.97, 0.43],
+  [0.1, 0.075, 0.9, 0.64],
+  [0.118, 0.207, 0.805, 0.624],
+  [0.015, 0.185, 0.43, 0.632],
+  [0.265, 0.132, 0.785, 0.52],
+  [0.162, 0.14, 0.813, 0.642],
+  [0, 0.2, 1, 0.64],
+];
+function createAmbientFilm(rect) {
   const video = document.createElement('video');
-  video.muted = true;
-  video.loop = true;
-  video.playsInline = true;
+  video.muted = video.defaultMuted = true;
+  video.loop = video.playsInline = true;
   video.preload = 'none';
   video.className = 'ambient-film';
   video.addEventListener('playing', () => video.classList.add('ready'));
-  const scene = {name,layer,image,video,active:false};
+  if (rect) {
+    const [left,top,right,bottom] = rect;
+    Object.assign(video.style,{left:left*100+'%',top:top*100+'%',width:(right-left)*100+'%',height:(bottom-top)*100+'%'});
+  }
+  return video;
+}
+
+function recoverAmbient(scene) {
+  const {video} = scene;
   let videoFailures = 0;
   video.addEventListener('error', () => {
     video.classList.remove('ready');
@@ -68,8 +68,45 @@ const scenes = stops.map(([name], index) => {
       else video.removeAttribute('src');
     },1500*videoFailures);
   });
-  layer.append(video);
   return scene;
+}
+
+function updateAmbient(scene, active, source) {
+  if (scene.active === active) return;
+  scene.active = active;
+  const video = scene.video;
+  if (!active) {
+    video.pause();
+    return;
+  }
+  if (!video.hasAttribute('src') || video.error) video.src = source;
+  video.play().catch(() => {});
+}
+
+const scenes = stops.map(([name], index) => {
+  let layer = world.querySelectorAll('.scene')[index];
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'scene';
+    const img = new Image();
+    img.alt = '';
+    img.decoding = 'async';
+    img.dataset.src = 'assets/theatre/retina/' + name + '.webp';
+    layer.append(img);
+    portraitHall.before(layer);
+  }
+  const image = layer.querySelector('img');
+  image.addEventListener('load',measure);
+  let imageFailures = 0;
+  image.addEventListener('error',() => {
+    if (++imageFailures === 1) { image.src = 'assets/theatre/'+name+'.webp?v=canvas2'; return; }
+    if (imageFailures > 2) return;
+    setTimeout(() => { image.dataset.src = image.src; schedule(); },1500*imageFailures);
+  });
+  const video = createAmbientFilm();
+  const scene = {name,layer,image,video,active:false};
+  layer.append(video);
+  return recoverAmbient(scene);
 });
 const film = document.createElement('div');
 film.className = 'travel-frame';
@@ -86,14 +123,26 @@ function measure() {
   paintingHeightRatio = Math.max(1, world.clientWidth*2.1667/world.clientHeight);
   if (!portraitLayout.matches) {
     const width = world.clientWidth, height = world.clientHeight;
-    for (const {name,video} of scenes) {
-      const [artWidth,artHeight,x,y,w,h] = detailRegions[name];
+    for (const [index,scene] of scenes.entries()) {
+      const {video} = scene;
+      const artWidth = scene.image.naturalWidth || 3840;
+      const artHeight = scene.image.naturalHeight || (index === 0 ? 1920 : 2161);
+      const [left,top,right,bottom] = landscapeDetails[index];
+      const x = left*artWidth, y = top*artHeight;
+      const w = (right-left)*artWidth, h = (bottom-top)*artHeight;
       const scale = Math.max(width/artWidth,height/artHeight);
       // Match the still image's object-fit: cover and 65% horizontal position.
       video.style.left = ((width-artWidth*scale)*.65+x*scale)+'px';
       video.style.top = ((height-artHeight*scale)*.5+y*scale)+'px';
       video.style.width = w*scale+'px';
       video.style.height = h*scale+'px';
+      const ticket = index===0 && tickets.get('wide');
+      if (ticket) {
+        ticket.style.left = ((width-artWidth*scale)*.65+.63*artWidth*scale)+'px';
+        ticket.style.top = ((height-artHeight*scale)*.5+.65*artHeight*scale)+'px';
+        ticket.style.width = .37*artWidth*scale+'px';
+        ticket.style.height = .35*artHeight*scale+'px';
+      }
     }
   }
   introEnd = Math.max(1, journey.offsetHeight-height);
@@ -111,14 +160,21 @@ const passages = new Map();
 function preparePassage(index) {
   if (index < 0 || index >= moves.length || portraitLayout.matches) return;
   if (passages.has(index)) return passages.get(index);
+  const root = world.clientWidth*devicePixelRatio>1500 && !navigator.connection?.saveData ?
+    'assets/theatre/travel-hd' : 'assets/theatre/travel';
   if (window.VideoDecoder && !portraitLayout.matches) {
-    const passage = {indexed:indexedPassage(moves[index],schedule)};
+    const passage = {indexed:indexedPassage(moves[index],schedule,root)};
     passages.set(index,passage);
     return passage;
   }
-  return nativePassage(index);
+  return nativePassage(index,root);
 }
-function nativePassage(index) {
+// Decode the entry frame before the camera arrives at the next doorway.
+function warmPassage(index,point) {
+  const passage = preparePassage(index);
+  if (passage?.indexed?.shown === -1) passage.indexed.draw(point);
+}
+function nativePassage(index,root='assets/theatre/travel') {
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -128,7 +184,7 @@ function nativePassage(index) {
   video.addEventListener('loadeddata',schedule);
   video.addEventListener('seeked',() => { passage.displayed = video.currentTime; schedule(); });
   video.addEventListener('error',schedule);
-  video.src = 'assets/theatre/travel/'+moves[index]+'/passage.mp4';
+  video.src = root+'/'+moves[index]+'/passage.mp4';
   return passage;
 }
 
@@ -173,9 +229,71 @@ function renderPassage(index,t) {
 }
 
 const portraitRooms = [...world.querySelectorAll('.portrait-room')];
+const portraitFilms = portraitRooms.map((room,index) => {
+  const video = createAmbientFilm(portraitDetails[index]);
+  room.firstElementChild.append(video);
+  return recoverAmbient({video,active:false});
+});
+function resumeVisibleFilms() {
+  if (reduced.matches || document.hidden) return;
+  for (const scene of [...scenes,...portraitFilms]) {
+    if (scene.active && scene.video.paused) scene.video.play().catch(()=>{});
+  }
+}
+addEventListener('pointerdown',resumeVisibleFilms,{passive:true});
 const portraitBackdrop = document.createElement('div');
 portraitBackdrop.className = 'portrait-backdrop';
 world.prepend(portraitBackdrop);
+// Each layout has a real cutout of its own ticket and a clean velvet plate underneath.
+const tickets = new Map();
+function prepareTicket(portrait) {
+  const kind = portrait ? 'tall' : 'wide';
+  if (tickets.has(kind) || reduced.matches) return;
+  const plate = new Image(), ticket = new Image();
+  plate.src = 'assets/theatre/tickets/'+kind+'-velvet.webp';
+  ticket.src = 'assets/theatre/tickets/'+kind+'-82.webp';
+  const wrap = document.createElement('div');
+  wrap.className = 'theatre-ticket '+kind;
+  tickets.set(kind,wrap);
+  Promise.all([plate.decode(),ticket.decode()]).then(() => {
+    plate.alt = ticket.alt = '';
+    wrap.append(plate,ticket);
+    const parent = portrait ? portraitHall.firstElementChild : scenes[0].layer;
+    parent.append(wrap);
+    measure();
+  }).catch(() => tickets.delete(kind));
+}
+
+const curtain = document.createElement('canvas');
+curtain.className = 'portrait-curtain';
+curtain.width = 352;
+curtain.height = 742;
+curtain.hidden = true;
+shade.before(curtain);
+const curtainContext = curtain.getContext('2d');
+let curtainSheets, curtainFrame = -1;
+function paintCurtain(enabled,progress) {
+  if (!enabled || !curtainContext) {
+    curtain.hidden = true;
+    return;
+  }
+  if (!curtainSheets) {
+    curtainSheets = [0,1].map(index => {
+      const image = new Image();
+      image.onload = schedule;
+      image.src = 'assets/theatre/curtain/sweep-'+index+'.webp';
+      return image;
+    });
+  }
+  const frame = Math.round(clamp((progress-.09)/.81)*31);
+  const sheet = curtainSheets[Math.floor(frame/16)];
+  curtain.hidden = frame===0 || frame===31 || !sheet.naturalWidth;
+  if (curtain.hidden || frame===curtainFrame) return;
+  const w=curtain.width,h=curtain.height,cell=frame%16;
+  curtainContext.clearRect(0,0,w,h);
+  curtainContext.drawImage(sheet,(cell%4)*w,Math.floor(cell/4)*h,w,h,0,0,w,h);
+  curtainFrame = frame;
+}
 const preparedPortraits = new Map();
 function preparePortrait(index, priority = 'auto') {
   if (index < 0 || index >= stops.length) return;
@@ -318,8 +436,9 @@ document.addEventListener('click', event => {
   const start = routePosition(scrollY), end = routePosition(y);
   clearTimeout(settleTimer);
   restTarget = resumeAnchor = null;
+  const secondsPerRoom = portraitLayout.matches ? 1 : 1.45;
   flight = {start, end, cameraStart:camera ?? start, elapsed:0,
-    duration:Math.min(5600,Math.max(450,Math.abs(end-start)*1000)), destination, hash:link.hash};
+    duration:Math.min(8200,Math.max(450,Math.abs(end-start)*secondsPerRoom*1000)), destination, hash:link.hash};
   schedule();
 });
 for (const type of ['wheel','touchstart','pointerdown','popstate']) {
@@ -367,6 +486,8 @@ function paint(now) {
   const from=Math.min(stops.length-2,Math.floor(view));
   const fraction=clamp(view-from);
   const nearest = Math.round(view);
+  if (nearest===0) prepareTicket(portrait);
+  paintCurtain(portrait && !reduced.matches && from===0,view);
   if (portrait) {
     // Change the compositor's working set between doorways, while one painting fills the screen.
     const stageIndex = Math.floor(view);
@@ -472,6 +593,11 @@ function paint(now) {
     portraitGarden.style.opacity = smooth(clamp(enterGarden/.23));
     portraitGarden.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterGarden))+')';
   }
+  portraitFilms.forEach((scene,index) => {
+    const visible = portrait && !portraitRooms[index].hidden && preparedPortraits.get(index)?.ready;
+    updateAmbient(scene,Boolean(visible && !reduced.matches && !document.hidden),
+      'assets/theatre/cinema/'+stops[index][0]+'-portrait.mp4');
+  });
   scenes.forEach((scene,index)=>{
     if (portrait && !scene.active) return;
     const visible=index===from || index===from+1;
@@ -487,14 +613,7 @@ function paint(now) {
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
     const active=visible && weight>0 && scene.image.naturalWidth>0 && !portrait && !reduced.matches && !document.hidden;
-    if(scene.video && scene.active!==active){
-      scene.active=active;
-      if(active) {
-        if(!scene.video.hasAttribute('src')) scene.video.src='assets/theatre/details/'+scene.name+'.mp4?v=canvas2';
-        scene.video.play().catch(()=>{});
-      } else scene.video.pause();
-    }
-
+    updateAmbient(scene,active,'assets/theatre/cinema/'+scene.name+'.mp4');
   });
   for (const [index,passage] of passages) {
     if (Math.abs(index-from)>1 || reduced.matches || portrait) {
@@ -509,11 +628,11 @@ function paint(now) {
   if (reduced.matches || portrait || t<=0 || t>=1) {
     crossing=undefined;
     film.style.opacity='0';
-    if (!reduced.matches && !portrait) preparePassage(from);
+    if (!reduced.matches && !portrait) warmPassage(from,t===0 ? 0 : 141);
   } else renderPassage(from,t);
   if (!reduced.matches && !portrait) {
-    if (fraction>.25) preparePassage(from+1);
-    if (fraction<.75) preparePassage(from-1);
+    if (fraction>.15) preparePassage(from+1);
+    if (fraction<.85) preparePassage(from-1);
   }
   const title=Math.min(2,Math.round(view));
   if(title!==activeTitle) {
