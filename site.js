@@ -21,6 +21,17 @@ const portraitArchive = world.querySelector('.portrait-archive');
 const portraitSky = world.querySelector('.portrait-sky');
 const portraitMirror = world.querySelector('.portrait-mirror');
 const shade = world.querySelector('.shade');
+// Original painting size followed by the animated rectangle in source pixels.
+const detailRegions = {
+  auditorium: [1774, 887, 1076, 176, 442, 302],
+  mirror: [1672, 941, 954, 26, 692, 326],
+  sky: [1672, 941, 782, 0, 890, 592],
+  archive: [1600, 900, 160, 310, 462, 584],
+  rehearsal: [1600, 900, 92, 0, 404, 638],
+  foyer: [1600, 900, 816, 0, 372, 432],
+  workshop: [1600, 900, 754, 0, 242, 368],
+  garden: [1600, 900, 390, 0, 1210, 580],
+};
 const scenes = stops.map(([name], index) => {
   let layer = world.querySelectorAll('.scene')[index];
   if (!layer) {
@@ -73,6 +84,18 @@ function schedule() {
 function measure() {
   const height = stage.clientHeight;
   paintingHeightRatio = Math.max(1, world.clientWidth*2.1667/world.clientHeight);
+  if (!portraitLayout.matches) {
+    const width = world.clientWidth, height = world.clientHeight;
+    for (const {name,video} of scenes) {
+      const [artWidth,artHeight,x,y,w,h] = detailRegions[name];
+      const scale = Math.max(width/artWidth,height/artHeight);
+      // Match the still image's object-fit: cover and 65% horizontal position.
+      video.style.left = ((width-artWidth*scale)*.65+x*scale)+'px';
+      video.style.top = ((height-artHeight*scale)*.5+y*scale)+'px';
+      video.style.width = w*scale+'px';
+      video.style.height = h*scale+'px';
+    }
+  }
   introEnd = Math.max(1, journey.offsetHeight-height);
   const bottom = document.documentElement.scrollHeight-innerHeight;
   positions = [0, introEnd*.5, introEnd];
@@ -109,6 +132,18 @@ function nativePassage(index) {
   return passage;
 }
 
+let crossing;
+function blendPassage(index,t,accuracy) {
+  if (!crossing || crossing.index!==index) crossing={index,entry:t,start:null,skipped:false};
+  if (crossing.start===null) {
+    if (Math.abs(t-crossing.entry)>.22) crossing.skipped=true;
+    if (accuracy>=.95 && !crossing.skipped) crossing.start=t;
+  } else if (accuracy===0) crossing.skipped=true;
+  // Never cut from a half-completed painted dissolve to an unrelated late video frame.
+  const blend = crossing.start===null || crossing.skipped ? 0 :
+    smooth(clamp(Math.min(Math.abs(t-crossing.start),t,1-t)/.12));
+  film.style.opacity = String(accuracy*blend);
+}
 function renderPassage(index,t) {
   let passage = preparePassage(index);
   const indexed = passage.indexed;
@@ -117,7 +152,7 @@ function renderPassage(index,t) {
     indexed.draw(point);
     if (film.firstChild !== indexed.canvas) film.replaceChildren(indexed.canvas);
     const accuracy = indexed.shown<0 ? 0 : clamp((24-Math.abs(point-indexed.shown))/12);
-    film.style.opacity = String(accuracy*smooth(clamp(Math.min(t,1-t)/.12)));
+    blendPassage(index,t,accuracy);
     return;
   }
   if (indexed) {
@@ -127,14 +162,14 @@ function renderPassage(index,t) {
   const {video,displayed} = passage;
   if (film.firstChild !== video) film.replaceChildren(video);
   if (video.error || !Number.isFinite(video.duration)) {
-    film.style.opacity = '0';
+    blendPassage(index,t,0);
     return;
   }
   const target = Math.min(video.duration-1/24,t*video.duration);
   if (!video.seeking && Math.abs(video.currentTime-target) > 1/48) video.currentTime = target;
   // If a seek is late, the two live sets already crossfade underneath it.
   const accuracy = clamp((.85-Math.abs(target-displayed))/.45);
-  film.style.opacity = String(accuracy*smooth(clamp(Math.min(t,1-t)/.12)));
+  blendPassage(index,t,accuracy);
 }
 
 const portraitRooms = [...world.querySelectorAll('.portrait-room')];
@@ -451,11 +486,11 @@ function paint(now) {
     } else if (scene.layer.style.transform) scene.layer.style.transform='';
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
-    const active=visible && weight>0 && !portrait && !reduced.matches && !document.hidden;
+    const active=visible && weight>0 && scene.image.naturalWidth>0 && !portrait && !reduced.matches && !document.hidden;
     if(scene.video && scene.active!==active){
       scene.active=active;
       if(active) {
-        if(!scene.video.hasAttribute('src')) scene.video.src='assets/theatre/'+scene.name+'-motion.mp4?v=living-sets';
+        if(!scene.video.hasAttribute('src')) scene.video.src='assets/theatre/details/'+scene.name+'.mp4';
         scene.video.play().catch(()=>{});
       } else scene.video.pause();
     }
@@ -472,10 +507,14 @@ function paint(now) {
     }
   }
   if (reduced.matches || portrait || t<=0 || t>=1) {
+    crossing=undefined;
     film.style.opacity='0';
     if (!reduced.matches && !portrait) preparePassage(from);
   } else renderPassage(from,t);
-  if (!reduced.matches && fraction>.65) preparePassage(from+1);
+  if (!reduced.matches && !portrait) {
+    if (fraction>.25) preparePassage(from+1);
+    if (fraction<.75) preparePassage(from-1);
+  }
   const title=Math.min(2,Math.round(view));
   if(title!==activeTitle) {
     titles.forEach((el,index)=>{el.classList.toggle('current',index===title);el.setAttribute('aria-hidden',String(index!==title));});
