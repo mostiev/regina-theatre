@@ -191,21 +191,29 @@ function nativePassage(index,root='assets/theatre/travel') {
 // A complete short clip is available locally before the camera seeks inside it.
 const roomSeconds = 142/60;
 const scrollClips = new Map();
+let trimTimer;
 let scrubClip, heldClip, scrubTime = 0, scrubView = 0, scrubRate = 0, backwards = false;
 
 function scrollAllowed() {
   return !portraitLayout.matches && !reduced.matches && !navigator.connection?.saveData;
 }
-function prepareClip(index, reverse, priority) {
+function prepareClip(index, reverse, priority, prime = false) {
   if (index<0 || index>=moves.length || !scrollAllowed()) return;
   const name = moves[index]+(reverse ? '-back' : '');
-  if (scrollClips.has(name)) return scrollClips.get(name);
+  const existing = scrollClips.get(name);
+  if (existing) {
+    if (prime || priority==='high') {
+      existing.prime = true;
+      if (existing.url && !existing.video.hasAttribute('src')) existing.video.src = existing.url;
+    }
+    return existing;
+  }
   const video = document.createElement('video');
   video.muted = video.defaultMuted = video.playsInline = true;
   video.className = 'manual-film';
-  video.preload = 'auto';
+  video.preload = 'metadata';
   const controller = new AbortController();
-  const clip = {video,index,reverse,controller,url:null,failed:false,rateTime:0,starting:false};
+  const clip = {video,index,reverse,controller,url:null,prime:prime || priority==='high',failed:false,rateTime:0,starting:false};
   scrollClips.set(name,clip);
   video.addEventListener('loadeddata',schedule);
   video.addEventListener('seeked',schedule);
@@ -216,7 +224,8 @@ function prepareClip(index, reverse, priority) {
     .then(blob => {
       if (controller.signal.aborted) return;
       clip.url = URL.createObjectURL(blob);
-      video.src = clip.url;
+      if (clip.prime) video.src = clip.url;
+      schedule();
     }).catch(() => { if (!controller.signal.aborted) {clip.failed=true; schedule();} });
   return clip;
 }
@@ -233,8 +242,8 @@ function trimScrollClips(index) {
   }
 }
 function hideScrollFilm() {
-  if (heldClip) { heldClip.video.style.opacity = '0'; heldClip = undefined; }
-  if (scrubClip) { scrubClip.video.pause(); scrubClip.video.style.opacity = '0'; }
+  if (heldClip) { heldClip.video.style.opacity = '0'; heldClip.video.classList.remove('onstage'); heldClip = undefined; }
+  if (scrubClip) { scrubClip.video.pause(); scrubClip.video.style.opacity = '0'; scrubClip.video.classList.remove('onstage'); }
   scrubTime = 0;
 }
 function scrubRooms(view, moving, now) {
@@ -242,13 +251,29 @@ function scrubRooms(view, moving, now) {
   const dt = (now-scrubTime)/1000;
   if (Math.abs(change)>.00001) backwards = change<0;
   const index = Math.min(moves.length-1,Math.max(0,backwards ? Math.ceil(view)-1 : Math.floor(view)));
-  const clip = prepareClip(index,backwards,'high');
+  const desired = prepareClip(index,backwards,'high');
+  let clip = desired;
+  // Keep scrubbing the already decoded doorway until its reverse matches the camera.
+  if (scrubClip && scrubClip.index===index && scrubClip!==desired && !scrubClip.failed) {
+    const next = desired.video;
+    next.preload = 'auto';
+    const alignedTime = roomSeconds*(backwards ? 1-view+index : view-index);
+    if (next.readyState<2 || next.seeking || Math.abs(next.currentTime-alignedTime)>.13) {
+      if (next.readyState>=1 && !next.seeking && Math.abs(next.currentTime-alignedTime)>.08)
+        next.currentTime = Math.max(0,Math.min(next.duration-1/60,alignedTime));
+      clip = scrubClip;
+    }
+  }
+  if (!scrubTime) clip.video.classList.add('onstage');
   if (scrubClip!==clip) {
-    if (heldClip) heldClip.video.style.opacity = '0';
+    if (heldClip) { heldClip.video.style.opacity = '0'; heldClip.video.classList.remove('onstage'); }
     if (scrubClip) scrubClip.video.pause();
     heldClip = scrubClip;
     scrubClip = clip;
-    trimScrollClips(index);
+    clip.video.classList.add('onstage');
+    clip.video.preload = 'auto';
+    clearTimeout(trimTimer);
+    trimTimer = setTimeout(() => trimScrollClips(index),450);
   }
   if (scrubTime && dt>0 && dt<.15) {
     const measured = Math.abs(change)*roomSeconds/dt;
@@ -260,12 +285,15 @@ function scrubRooms(view, moving, now) {
   const travel = backwards ? 1-fraction : fraction;
   if (clip.url || travel>.12) {
     const step = backwards ? -1 : 1;
-    const next = prepareClip(index+step,backwards,'low');
-    if (next?.url) prepareClip(index+2*step,backwards,'low');
+    const next = prepareClip(index+step,backwards,'low',travel>.65);
+    if (next?.url || !next) {
+      prepareClip(index+2*step,backwards,'low');
+      prepareClip(index,!backwards,'low');
+    }
   }
   // At a room stop, prime the doorway for the first gesture in the other direction.
   if (!moving && Math.abs(view-Math.round(view))<.002 && view>0)
-    prepareClip(Math.round(view)-1,true,'low');
+    prepareClip(Math.round(view)-1,true,'low',true);
   const edge = smooth(clamp(Math.abs(view-Math.round(view))/.12));
   if (heldClip) {
     const local = heldClip.video.currentTime/roomSeconds;
@@ -274,9 +302,9 @@ function scrubRooms(view, moving, now) {
   }
   const video = clip.video;
   if (!Number.isFinite(video.duration)) return;
-  const target = Math.max(0,Math.min(video.duration-1/60,travel*roomSeconds));
+  const target = Math.max(0,Math.min(video.duration-1/60,(clip.reverse ? 1-fraction : fraction)*roomSeconds));
   const drift = target-video.currentTime;
-  if ((!moving && !change) || Math.abs(drift)>.28 || clip.seekOnly) {
+  if ((!moving && !change) || Math.abs(drift)>.28 || clip!==desired || clip.seekOnly) {
     if (!video.paused) video.pause();
     if (!video.seeking && Math.abs(drift)>1/60) video.currentTime = target;
   } else if (!video.seeking && scrubRate>.035) {
@@ -291,10 +319,12 @@ function scrubRooms(view, moving, now) {
         .finally(() => { clip.starting=false; });
     }
   }
-  const opacity = video.readyState>=2 && !video.seeking ? edge*smooth(clamp((.44-Math.abs(drift))/.2)) : 0;
+  const hasFrame = video.readyState>=2 || (video.seeking && Number(video.style.opacity)>0);
+  const opacity = hasFrame ? edge*smooth(clamp((.44-Math.abs(drift))/.2)) : 0;
   video.style.opacity = String(opacity);
   if (heldClip && opacity>=edge && !video.seeking) {
     heldClip.video.style.opacity = '0';
+    heldClip.video.classList.remove('onstage');
     heldClip = undefined;
   }
 }
@@ -482,7 +512,7 @@ function portraitView(target, elapsed) {
   return portraitPosition;
 }
 
-let lastRawPosition;
+let lastRawPosition, lastScrollDirection, turnUntil = 0;
 let movingTarget = 0;
 let restTarget = null;
 let resumeAnchor = null;
@@ -493,8 +523,8 @@ function remapFromRest(raw) {
   const {start, view} = resumeAnchor;
   const forward = raw > start;
   const boundary = forward
-    ? Math.min(stops.length - 1, Math.floor(start) + 1)
-    : Math.max(0, Math.ceil(start) - 1);
+    ? Math.min(stops.length - 1, Math.floor(Math.max(start,view)) + 1)
+    : Math.max(0, Math.ceil(Math.min(start,view)) - 1);
   if ((forward && raw >= boundary) || (!forward && raw <= boundary)) {
     resumeAnchor = null;
     return raw;
@@ -505,9 +535,13 @@ function remapFromRest(raw) {
 function cameraTarget(raw) {
   if (raw === lastRawPosition) return restTarget ?? movingTarget;
   const jump = lastRawPosition === undefined || Math.abs(raw - lastRawPosition) > 1;
+  const direction = Math.sign(raw-lastRawPosition);
+  const reversing = !jump && !portraitLayout.matches && direction!==lastScrollDirection;
+  if (reversing) turnUntil = performance.now()+180;
+  lastScrollDirection = direction;
   if (jump || reduced.matches) {
     resumeAnchor = null;
-  } else if (restTarget !== null) {
+  } else if (restTarget !== null || (reversing && (raw-camera)*direction<0)) {
     // Resume from the frame actually on screen, including interrupted settling.
     resumeAnchor = {start: lastRawPosition, view: camera};
   }
@@ -672,7 +706,8 @@ function paint(now) {
   previousTime=now;
   if(camera===undefined || reduced.matches) camera=target;
   else {
-    const step = (target-camera)*(1-Math.exp(-elapsed/(restTarget === null ? (portraitLayout.matches ? 120 : 72) : 205)));
+    const followTime = portraitLayout.matches ? 120 : now<turnUntil ? 32 : 72;
+    const step = (target-camera)*(1-Math.exp(-elapsed/(restTarget===null ? followTime : 205)));
     const limit = elapsed*(restTarget === null ? .00165 : .00058);
     camera += Math.max(-limit, Math.min(limit,step));
   }
@@ -822,7 +857,7 @@ function paint(now) {
       scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
       scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
     }
-    const active=visible && weight>0 && (!covered || scene.active || weight>.8) && scene.image.naturalWidth>0 && !portrait && !reduced.matches && !document.hidden;
+    const active=visible && weight>0 && (!covered || Math.abs(view-index)<.25) && scene.image.naturalWidth>0 && !portrait && !reduced.matches && !document.hidden;
     updateAmbient(scene,active,'assets/theatre/cinema/'+scene.name+(scene.name==='sky' ? '.mp4?v=swing' : '.mp4'));
   });
   for (const [index,passage] of passages) {

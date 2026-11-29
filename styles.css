@@ -371,8 +371,9 @@ html:has(.reel-player[open]) {overflow:hidden}
 
 .manual-film {
   position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center;
-  opacity:0;pointer-events:none;transform:translateZ(0);
+  opacity:0;pointer-events:none;visibility:hidden;
 }
+.manual-film.onstage {visibility:visible;transform:translateZ(0)}
 @media(max-width:650px) and (orientation:portrait),(prefers-reduced-motion:reduce) {
   .manual-film {display:none}
 }
