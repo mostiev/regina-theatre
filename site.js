@@ -27,7 +27,7 @@ const scenes = stops.map(([name], index) => {
     img.decoding = 'async';
     img.dataset.src = 'assets/theatre/' + name + '.webp';
     layer.append(img);
-    shade.before(layer);
+    portraitHall.before(layer);
   }
   const image = layer.querySelector('img');
   const video = document.createElement('video');
