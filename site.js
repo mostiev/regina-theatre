@@ -13,6 +13,7 @@ const stops = [
 ];
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
 const portraitHall = world.querySelector('.portrait-hall');
+const portraitArchive = world.querySelector('.portrait-archive');
 const portraitSky = world.querySelector('.portrait-sky');
 const portraitMirror = world.querySelector('.portrait-mirror');
 const shade = world.querySelector('.shade');
@@ -130,7 +131,7 @@ if (window.VideoDecoder && context) {
 }
 
 function prepareMove(move) {
-  if (!decoder || !move || (portraitLayout.matches && (move === moves[0] || move === moves[1]))) return;
+  if (!decoder || !move || (portraitLayout.matches && (move === moves[0] || move === moves[1] || move === moves[2]))) return;
   if (packs.has(move)) {
     const recent = packs.get(move);
     packs.delete(move);
@@ -349,10 +350,11 @@ function paint(now) {
   }
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
-  const portraitPassage = portraitLayout.matches && from < 2;
+  const portraitPassage = portraitLayout.matches && from < 3;
   const enterMirror = smooth(clamp((camera-.15)/.67));
   const enterSky = smooth(clamp((camera-1.12)/.71));
-  const leaveSky = smooth(clamp((camera-2.12)/.36));
+  const enterArchive = smooth(clamp((camera-2.06)/.55));
+  const leaveArchive = smooth(clamp((camera-3.12)/.36));
   portraitHall.hidden = !portraitLayout.matches || enterMirror === 1;
   portraitMirror.hidden = !portraitLayout.matches || enterMirror === 0 || enterSky === 1;
   if (!portraitHall.hidden) {
@@ -362,10 +364,15 @@ function paint(now) {
     portraitMirror.style.opacity = enterMirror;
     portraitMirror.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterMirror)+.28*enterSky)+')';
   }
-  portraitSky.hidden = !portraitLayout.matches || enterSky === 0 || leaveSky === 1;
+  portraitSky.hidden = !portraitLayout.matches || enterSky === 0 || enterArchive === 1;
   if (!portraitSky.hidden) {
-    portraitSky.style.opacity = enterSky*(1-leaveSky);
-    portraitSky.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterSky)+.04*leaveSky)+')';
+    portraitSky.style.opacity = enterSky;
+    portraitSky.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterSky)+.17*enterArchive)+')';
+  }
+  portraitArchive.hidden = !portraitLayout.matches || enterArchive === 0 || leaveArchive === 1;
+  if (!portraitArchive.hidden) {
+    portraitArchive.style.opacity = enterArchive*(1-leaveArchive);
+    portraitArchive.firstElementChild.style.transform = 'scale('+(1+.06*(1-enterArchive)+.04*leaveArchive)+')';
   }
   scenes.forEach((scene,index)=>{
     const visible=index===from || index===from+1;
@@ -376,7 +383,7 @@ function paint(now) {
     }
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
-    const active=visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index<3 && portraitLayout.matches && camera<2.48) && !reduced.matches && !document.hidden;
+    const active=visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index<4 && portraitLayout.matches && camera<3.48) && !reduced.matches && !document.hidden;
     if(scene.video && scene.active!==active){
       scene.active=active;
       if(active) {

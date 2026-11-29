@@ -115,7 +115,7 @@ main {overflow-x:clip}
 }
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
   .journey {height:280svh}
-  .journey + #about {margin-top:30svh}
+  .journey + #about {margin-top:90svh}
   #events + #shop {margin-top:18svh}
 }
 
@@ -169,4 +169,21 @@ main {overflow-x:clip}
     animation-duration:14s;animation-direction:alternate-reverse;
   }
   @keyframes sky-cloud-drift {from{transform:translate(-1.25%,.12%)}to{transform:translate(1.65%,-.24%)}}
+}
+
+@media(max-width:650px) and (orientation:portrait){
+  .portrait-sky .portrait-painting {transform-origin:28% 58%}
+  .portrait-archive .portrait-painting {background-image:url("assets/theatre/archive-portrait.webp")}
+}
+@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
+  .portrait-archive .portrait-painting::before,.portrait-archive .portrait-painting::after {
+    content:"";position:absolute;inset:0;background:inherit;
+    transform-origin:32.5% 23.5%;animation:dress-sway 4.7s ease-in-out infinite alternate;
+    clip-path:polygon(16% 26%,46% 26%,47% 39%,54% 58%,47% 59%,16% 59%,15% 45%);
+  }
+  .portrait-archive .portrait-painting::after {
+    transform-origin:64.5% 24%;animation-duration:5.8s;animation-delay:-3s;
+    clip-path:polygon(51% 25%,78.5% 25%,79% 53.6%,53% 53.6%,53% 44%,50% 40%);
+  }
+  @keyframes dress-sway {from{transform:rotate(-.55deg)}to{transform:rotate(.65deg)}}
 }
