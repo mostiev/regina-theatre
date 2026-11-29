@@ -153,7 +153,7 @@ function prepareMove(move) {
     }
     pack.offsets = new Uint32Array(pack.bytes.buffer,0,lastTravelFrame+2);
     schedule();
-  }).catch(() => { pack.bytes = pack.offsets = null; });
+  }).catch(() => { pack.failed = true; pack.bytes = pack.offsets = null; });
   return pack;
 }
 
@@ -294,7 +294,18 @@ reduced.addEventListener('change',interruptFlight);
 function paint(now) {
   frame=0;
   if (flight) {
-    flight.elapsed += Math.max(0,Math.min(32,now-previousTime));
+    // On a cold connection, buffer at a live set before entering its passage.
+    const forward = flight.end >= flight.start;
+    const segment = Math.min(moves.length-1, Math.max(0, Math.floor(camera ?? flight.start)));
+    const local = (camera ?? flight.start)-segment;
+    const approaching = forward ? local >= .11 && local < .18 : local <= .89 && local > .82;
+    const pack = approaching ? prepareMove(moves[segment]) : null;
+    const buffering = pack && !pack.failed && (!pack.offsets || pack.loaded < pack.offsets[lastTravelFrame+1]);
+    if (!buffering) flight.bufferStart = 0;
+    else if (!flight.bufferStart) flight.bufferStart = now;
+    if (!buffering || now-flight.bufferStart > 8000) {
+      flight.elapsed += Math.max(0,Math.min(32,now-previousTime));
+    }
     const progress = clamp(flight.elapsed/flight.duration);
     const eased = smooth(progress);
     const position = flight.start+(flight.end-flight.start)*eased;
