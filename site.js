@@ -188,90 +188,117 @@ function nativePassage(index,root='assets/theatre/travel') {
   return passage;
 }
 
-// The manual route shares one decoder from the auditorium to the garden.
-// Each room interval contains the original 142 HD poses, retimed to 60 fps.
+// A complete short clip is available locally before the camera seeks inside it.
 const roomSeconds = 142/60;
-function makeScrollFilm() {
+const scrollClips = new Map();
+let scrubClip, heldClip, scrubTime = 0, scrubView = 0, scrubRate = 0, backwards = false;
+
+function scrollAllowed() {
+  return !portraitLayout.matches && !reduced.matches && !navigator.connection?.saveData;
+}
+function prepareClip(index, reverse, priority) {
+  if (index<0 || index>=moves.length || !scrollAllowed()) return;
+  const name = moves[index]+(reverse ? '-back' : '');
+  if (scrollClips.has(name)) return scrollClips.get(name);
   const video = document.createElement('video');
   video.muted = video.defaultMuted = video.playsInline = true;
   video.className = 'manual-film';
-  video.preload = 'metadata';
+  video.preload = 'auto';
+  const controller = new AbortController();
+  const clip = {video,index,reverse,controller,url:null,failed:false,rateTime:0,starting:false};
+  scrollClips.set(name,clip);
   video.addEventListener('loadeddata',schedule);
   video.addEventListener('seeked',schedule);
-  video.addEventListener('error',schedule);
+  video.addEventListener('error',() => { if (!controller.signal.aborted) {clip.failed=true; schedule();} });
   shade.before(video);
-  return video;
+  fetch('assets/theatre/travel-hd/scroll/'+name+'.mp4',{signal:controller.signal,priority})
+    .then(response => { if (!response.ok) throw Error(response.status); return response.blob(); })
+    .then(blob => {
+      if (controller.signal.aborted) return;
+      clip.url = URL.createObjectURL(blob);
+      video.src = clip.url;
+    }).catch(() => { if (!controller.signal.aborted) {clip.failed=true; schedule();} });
+  return clip;
 }
-const scrollFilm = makeScrollFilm();
-const backFilm = makeScrollFilm();
-let scrubVideo = scrollFilm, scrubTime = 0, scrubView = 0, scrubRate = 0;
-let lastRateChange = 0, playPending = false, seekOnly = false;
-let heldFilm;
-
-function prepareScrollFilm(video) {
-  if (portraitLayout.matches || reduced.matches || navigator.connection?.saveData || video.hasAttribute('src')) return;
-  video.src = 'assets/theatre/travel-hd/'+(video===backFilm ? 'scroll-back.mp4' : 'scroll.mp4');
+function trimScrollClips(index) {
+  for (const [key,clip] of scrollClips) {
+    if (clip===scrubClip || clip===heldClip || Math.abs(clip.index-index)<=2) continue;
+    scrollClips.delete(key);
+    clip.controller.abort();
+    clip.video.pause();
+    clip.video.removeAttribute('src');
+    clip.video.load();
+    clip.video.remove();
+    if (clip.url) URL.revokeObjectURL(clip.url);
+  }
 }
 function hideScrollFilm() {
-  if (heldFilm) { heldFilm.style.opacity = '0'; heldFilm = undefined; }
-  scrubVideo.pause();
-  scrubVideo.style.opacity = '0';
+  if (heldClip) { heldClip.video.style.opacity = '0'; heldClip = undefined; }
+  if (scrubClip) { scrubClip.video.pause(); scrubClip.video.style.opacity = '0'; }
   scrubTime = 0;
 }
 function scrubRooms(view, moving, now) {
   const change = view-scrubView;
   const dt = (now-scrubTime)/1000;
-  if (Math.abs(change)>.00001) {
-    const next = change<0 ? backFilm : scrollFilm;
-    if (next!==scrubVideo && !next.error) {
-      scrubVideo.pause();
-      heldFilm = scrubVideo;
-      scrubTime = 0;
-      scrubVideo = next;
-      lastRateChange = 0;
-    }
+  if (Math.abs(change)>.00001) backwards = change<0;
+  const index = Math.min(moves.length-1,Math.max(0,backwards ? Math.ceil(view)-1 : Math.floor(view)));
+  const clip = prepareClip(index,backwards,'high');
+  if (scrubClip!==clip) {
+    if (heldClip) heldClip.video.style.opacity = '0';
+    if (scrubClip) scrubClip.video.pause();
+    heldClip = scrubClip;
+    scrubClip = clip;
+    trimScrollClips(index);
   }
-  const video = scrubVideo;
-  prepareScrollFilm(video);
   if (scrubTime && dt>0 && dt<.15) {
     const measured = Math.abs(change)*roomSeconds/dt;
     scrubRate += (measured-scrubRate)*(1-Math.exp(-dt/.045));
   } else scrubRate = 0;
   scrubTime = now;
   scrubView = view;
-  const edge = smooth(clamp(Math.abs(view-Math.round(view))/.12));
-  if (heldFilm) {
-    const oldView = heldFilm===backFilm ? stops.length-1-heldFilm.currentTime/roomSeconds : heldFilm.currentTime/roomSeconds;
-    heldFilm.style.opacity = String(edge*smooth(clamp(1-Math.abs(view-oldView)/.13)));
+  const fraction = view-index;
+  const travel = backwards ? 1-fraction : fraction;
+  if (clip.url || travel>.12) {
+    const step = backwards ? -1 : 1;
+    const next = prepareClip(index+step,backwards,'low');
+    if (next?.url) prepareClip(index+2*step,backwards,'low');
   }
+  // At a room stop, prime the doorway for the first gesture in the other direction.
+  if (!moving && Math.abs(view-Math.round(view))<.002 && view>0)
+    prepareClip(Math.round(view)-1,true,'low');
+  const edge = smooth(clamp(Math.abs(view-Math.round(view))/.12));
+  if (heldClip) {
+    const local = heldClip.video.currentTime/roomSeconds;
+    const oldView = heldClip.index+(heldClip.reverse ? 1-local : local);
+    heldClip.video.style.opacity = String(edge*smooth(clamp(1-Math.abs(view-oldView)/.13)));
+  }
+  const video = clip.video;
   if (!Number.isFinite(video.duration)) return;
-  const seconds = (video===backFilm ? stops.length-1-view : view)*roomSeconds;
-  const target = Math.max(0,Math.min(video.duration-1/60,seconds));
+  const target = Math.max(0,Math.min(video.duration-1/60,travel*roomSeconds));
   const drift = target-video.currentTime;
-  if ((!moving && !change) || Math.abs(drift)>.55 || seekOnly || video.error) {
+  if ((!moving && !change) || Math.abs(drift)>.28 || clip.seekOnly) {
     if (!video.paused) video.pause();
     if (!video.seeking && Math.abs(drift)>1/60) video.currentTime = target;
   } else if (!video.seeking && scrubRate>.035) {
     const speed = Math.max(.125,Math.min(8,Math.round((scrubRate+drift*4)*8)/8));
-    if (now-lastRateChange>160 && Math.abs(speed-video.playbackRate)>.18) {
+    if (now-clip.rateTime>160 && Math.abs(speed-video.playbackRate)>.18) {
       video.playbackRate = speed;
-      lastRateChange = now;
+      clip.rateTime = now;
     }
-    if (video.paused && !playPending) {
-      playPending = true;
-      video.play().catch(e => { if (e.name!=='AbortError') seekOnly=true; })
-        .finally(() => { playPending=false; });
+    if (video.paused && !clip.starting) {
+      clip.starting = true;
+      video.play().catch(e => { if (e.name!=='AbortError') clip.seekOnly=true; })
+        .finally(() => { clip.starting=false; });
     }
   }
-  // Reveal the continuously playing clip only when its frame matches the scroll position.
-  const opacity = video.readyState>=2 && !video.seeking ? edge*smooth(clamp((.55-Math.abs(drift))/.28)) : 0;
+  const opacity = video.readyState>=2 && !video.seeking ? edge*smooth(clamp((.44-Math.abs(drift))/.2)) : 0;
   video.style.opacity = String(opacity);
-  if (heldFilm && opacity >= edge && !video.seeking) {
-    heldFilm.style.opacity = '0';
-    heldFilm = undefined;
+  if (heldClip && opacity>=edge && !video.seeking) {
+    heldClip.video.style.opacity = '0';
+    heldClip = undefined;
   }
 }
-prepareScrollFilm(scrollFilm);
+prepareClip(0,false,'high');
 scenes[0].image.addEventListener('load',() => {
   if (portraitLayout.matches || reduced.matches || navigator.connection?.saveData) return;
   const mirror = scenes[1].image;
@@ -655,9 +682,12 @@ function paint(now) {
   const view = portrait ? portraitView(camera,elapsed) : camera;
   const moving = Boolean(flight) || camera!==target || view!==camera;
   world.classList.toggle('camera-moving',moving);
-  const manual = !portrait && !flight && !reduced.matches && !scrollFilm.error && !backFilm.error && !navigator.connection?.saveData;
-  if (manual && !document.hidden) scrubRooms(view,moving,now);
-  else if (scrubTime) hideScrollFilm();
+  let manual = !flight && scrollAllowed();
+  if (manual && !document.hidden) {
+    scrubRooms(view,moving,now);
+    manual = !scrubClip.failed;
+  }
+  if ((!manual || document.hidden) && scrubTime) hideScrollFilm();
   const from=Math.min(stops.length-2,Math.floor(view));
   const fraction=clamp(view-from);
   const nearest = Math.round(view);
@@ -773,7 +803,7 @@ function paint(now) {
     updateAmbient(scene,Boolean(visible && !reduced.matches && !document.hidden),
       'assets/theatre/cinema/'+stops[index][0]+'-portrait.mp4');
   });
-  const covered = manual && Number(scrubVideo.style.opacity)>.999;
+  const covered = manual && Number(scrubClip?.video.style.opacity)>.999;
   scenes.forEach((scene,index)=>{
     if (portrait && !scene.active) return;
     const visible=index===from || index===from+1;
