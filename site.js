@@ -33,6 +33,12 @@ const scenes = stops.map(([name], index) => {
     portraitHall.before(layer);
   }
   const image = layer.querySelector('img');
+  image.addEventListener('load',schedule);
+  let imageFailures = 0;
+  image.addEventListener('error',() => {
+    if (++imageFailures > 2) return;
+    setTimeout(() => { image.dataset.src = image.src; schedule(); },1500*imageFailures);
+  });
   const video = document.createElement('video');
   video.muted = true;
   video.loop = true;
@@ -40,19 +46,26 @@ const scenes = stops.map(([name], index) => {
   video.preload = 'none';
   video.className = 'ambient-film';
   video.addEventListener('playing', () => video.classList.add('ready'));
-  video.addEventListener('error', () => video.classList.remove('ready'));
+  const scene = {name,layer,image,video,active:false};
+  let videoFailures = 0;
+  video.addEventListener('error', () => {
+    video.classList.remove('ready');
+    if (++videoFailures > 2) return;
+    setTimeout(() => {
+      if (scene.active) { video.load(); video.play().catch(()=>{}); }
+      else video.removeAttribute('src');
+    },1500*videoFailures);
+  });
   layer.append(video);
-  return {name,layer,image,video,active:false};
+  return scene;
 });
 const film = document.createElement('div');
 film.className = 'travel-frame';
 shade.before(film);
-let paintingHeightRatio, tileWidth, tileHeight, cropX, cropY;
-const cache = new Map();
+let paintingHeightRatio;
 const clamp = n => Math.max(0, Math.min(1,n));
 const smooth = n => n*n*(3-2*n);
 let positions = [], introEnd, camera, previousTime = 0, frame = 0, activeTitle = -1;
-let lastDraw = '';
 function schedule() {
   if (!frame) frame = requestAnimationFrame(paint);
 }
@@ -66,156 +79,77 @@ function measure() {
     const y = document.querySelector(stop[2]).offsetTop-height*.25;
     positions.push(Math.max(positions.at(-1)+1, Math.min(bottom,y)));
   }
-  const zoom = Math.max(film.clientWidth/1364,film.clientHeight/768);
-  tileWidth = 1364*zoom;
-  tileHeight = 768*zoom;
-  cropX = (film.clientWidth-tileWidth)*.65;
-  cropY = (film.clientHeight-tileHeight)*.5;
-  film.style.setProperty('--sheet-width',tileWidth*2+'px');
-  film.style.setProperty('--sheet-height',tileHeight+'px');
-  lastDraw = '';
   schedule();
 }
 
-function sheet(move, page) {
-  const key = move + '/' + page;
-  if (cache.has(key)) {
-    const cached = cache.get(key);
-    cache.delete(key);
-    cache.set(key,cached);
-    return cached;
+// The browser can fetch byte ranges and seek to nearby keyframes in either direction.
+const passages = new Map();
+function preparePassage(index) {
+  if (index < 0 || index >= moves.length || (portraitLayout.matches && index < 6)) return;
+  if (passages.has(index)) return passages.get(index);
+  if (window.VideoDecoder && !portraitLayout.matches) {
+    const passage = {indexed:indexedPassage(moves[index],schedule)};
+    passages.set(index,passage);
+    return passage;
   }
-  const image = new Image();
-  image.decoding = 'async';
-  cache.set(key,image);
-  image.src = 'assets/theatre/travel/' + move + '/pair-' + page + '.jpg';
-  if (cache.size > 20) cache.delete(cache.keys().next().value);
-  image.decode().then(() => {
-    image.dataset.decoded = 'yes';
-    schedule();
-  }).catch(() => {
-    if (cache.get(key) === image) cache.delete(key);
-  });
-  return image;
+  return nativePassage(index);
 }
-const lastTravelFrame = 141;
-const framesPerSheet = 2;
-const lastPage = Math.floor(lastTravelFrame / framesPerSheet);
-// Each H.264 access unit is independent, so a gesture can reverse immediately.
-const packs = new Map();
-const travelFile = portraitLayout.matches ? 'compact.avc' : 'frames.avc';
-const surface = document.createElement('canvas');
-surface.width = 1364;
-surface.height = 768;
-const context = surface.getContext('2d', {alpha:false});
-let requestedKey = '', visibleMove = '', decoder, stamp = 0;
-const pending = new Map();
-if (window.VideoDecoder && context) {
-  try {
-    decoder = new VideoDecoder({
-      output(frame) {
-        const request = pending.get(frame.timestamp);
-        pending.delete(frame.timestamp);
-        if (request && request.move === visibleMove) {
-          if (surface.width !== frame.displayWidth || surface.height !== frame.displayHeight) {
-            surface.width = frame.displayWidth;
-            surface.height = frame.displayHeight;
-          }
-          context.drawImage(frame,0,0);
-          if (film.firstChild !== surface) film.replaceChildren(surface);
-          film.style.opacity = request.opacity;
-          lastDraw = request.key;
-        }
-        frame.close();
-      },
-      error() { decoder = null; pending.clear(); schedule(); }
-    });
-    decoder.configure({codec:'avc1.64102a',optimizeForLatency:true});
-  } catch { decoder = null; }
+function nativePassage(index) {
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  const passage = {video, displayed:-1};
+  passages.set(index,passage);
+  video.addEventListener('loadeddata',schedule);
+  video.addEventListener('seeked',() => { passage.displayed = video.currentTime; schedule(); });
+  video.addEventListener('error',schedule);
+  video.src = 'assets/theatre/travel/'+moves[index]+'/passage.mp4';
+  return passage;
 }
 
-function prepareMove(move) {
-  if (!decoder || !move || (portraitLayout.matches && moves.indexOf(move) < 6)) return;
-  if (packs.has(move)) {
-    const recent = packs.get(move);
-    packs.delete(move);
-    packs.set(move,recent);
-    return recent;
-  }
-  const pack = {};
-  packs.set(move,pack);
-  if (packs.size > 3) packs.delete(packs.keys().next().value);
-  fetch('assets/theatre/travel/'+move+'/'+travelFile).then(async response => {
-    if (!response.ok) throw Error(response.status);
-    const size = Number(response.headers.get('Content-Length'));
-    if (!size || !response.body || response.headers.get('Content-Encoding')) {
-      pack.bytes = new Uint8Array(await response.arrayBuffer());
-      pack.loaded = pack.bytes.length;
-    } else {
-      pack.bytes = new Uint8Array(size);
-      pack.loaded = 0;
-      const reader = response.body.getReader();
-      while (true) {
-        const {done,value} = await reader.read();
-        if (done) break;
-        pack.bytes.set(value,pack.loaded);
-        pack.loaded += value.length;
-        if (!pack.offsets && pack.loaded >= (lastTravelFrame+2)*4) {
-          pack.offsets = new Uint32Array(pack.bytes.buffer,0,lastTravelFrame+2);
-        }
-      }
-    }
-    pack.offsets = new Uint32Array(pack.bytes.buffer,0,lastTravelFrame+2);
-    schedule();
-  }).catch(() => { pack.failed = true; pack.bytes = pack.offsets = null; });
-  return pack;
-}
-
-function drawVideoFrame(move,point,t) {
-  visibleMove = move;
-  const pack = prepareMove(move);
-  if (!pack?.offsets || pack.loaded < pack.offsets[point+1]) return false;
-  const key = move+':'+point;
-  const opacity = String(smooth(clamp(Math.min(t,1-t)/.12)));
-  if (requestedKey === key) {
-    if (lastDraw === key) film.style.opacity = opacity;
-    return true;
-  }
-  if (pending.size >= 2) { schedule(); return true; }
-  const data = pack.bytes.subarray(pack.offsets[point],pack.offsets[point+1]);
-  pending.set(++stamp,{move,key,opacity});
-  decoder.decode(new EncodedVideoChunk({type:'key',timestamp:stamp,data}));
-  requestedKey = key;
-  return true;
-}
-let previousMove, previousPoint, direction = 1;
-function renderMove(move,t) {
-  const point = Math.round(t * lastTravelFrame);
-  if (drawVideoFrame(move,point,t)) return;
-  const page = Math.floor(point / framesPerSheet);
-  if (previousMove !== move || point !== previousPoint) {
-    direction = previousMove === move ? Math.sign(point-previousPoint) : (t < .5 ? 1 : -1);
-  }
-  const image = sheet(move,page);
-  for (const offset of [direction,2*direction,3*direction,4*direction,5*direction,6*direction,-direction]) {
-    const neighbor = page + offset;
-    if (neighbor >= 0 && neighbor <= lastPage) sheet(move,neighbor);
-  }
-  if (point !== previousPoint || move !== previousMove) {
-    previousMove = move;
-    previousPoint = point;
-  }
-  if (!image.dataset.decoded) {
-    if (!lastDraw.startsWith(move+':')) film.style.opacity = 0;
+function renderPassage(index,t) {
+  let passage = preparePassage(index);
+  const indexed = passage.indexed;
+  if (indexed && !indexed.failed) {
+    const point = Math.round(t*141);
+    indexed.draw(point);
+    if (film.firstChild !== indexed.canvas) film.replaceChildren(indexed.canvas);
+    const accuracy = indexed.shown<0 ? 0 : clamp((24-Math.abs(point-indexed.shown))/12);
+    film.style.opacity = String(accuracy*smooth(clamp(Math.min(t,1-t)/.12)));
     return;
   }
-  const key = move + ':' + point;
-  if (key !== lastDraw) {
-    image.style.transform = 'translate3d('+(cropX-(point % framesPerSheet)*tileWidth)+'px,'+cropY+'px,0)';
-    if (film.firstChild !== image) film.replaceChildren(image);
-    lastDraw = key;
+  if (indexed) {
+    indexed.dispose();
+    passage = nativePassage(index);
   }
-  film.style.opacity = String(smooth(clamp(Math.min(t,1-t)/.12)));
+  const {video,displayed} = passage;
+  if (film.firstChild !== video) film.replaceChildren(video);
+  if (video.error || !Number.isFinite(video.duration)) {
+    film.style.opacity = '0';
+    return;
+  }
+  const target = Math.min(video.duration-1/24,t*video.duration);
+  if (!video.seeking && Math.abs(video.currentTime-target) > 1/48) video.currentTime = target;
+  // If a seek is late, the two live sets already crossfade underneath it.
+  const accuracy = clamp((.85-Math.abs(target-displayed))/.45);
+  film.style.opacity = String(accuracy*smooth(clamp(Math.min(t,1-t)/.12)));
+}
+
+const preparedPortraits = new Map();
+function preparePortrait(index) {
+  if (index < 0 || index > 6) return;
+  let entry = preparedPortraits.get(index);
+  if (entry && (!entry.retryAt || entry.attempts >= 3 || performance.now()<entry.retryAt)) return entry;
+  const image = new Image();
+  entry = {image,ready:false,attempts:(entry?.attempts || 0)+1};
+  preparedPortraits.set(index,entry);
+  image.src = 'assets/theatre/'+stops[index][0]+'-portrait.webp';
+  image.decode().then(() => {entry.ready=true; schedule();}).catch(() => {
+    entry.retryAt=performance.now()+3000;
+    setTimeout(schedule,3100);
+  });
+  return entry;
 }
 
 let lastRawPosition;
@@ -297,7 +231,7 @@ document.addEventListener('click', event => {
     duration:Math.min(5600,Math.max(450,Math.abs(end-start)*1000)), destination, hash:link.hash};
   schedule();
 });
-for (const type of ['wheel','touchstart','pointerdown','popstate','resize']) {
+for (const type of ['wheel','touchstart','pointerdown','popstate']) {
   addEventListener(type,interruptFlight,{passive:true});
 }
 addEventListener('keydown', event => {
@@ -308,18 +242,7 @@ reduced.addEventListener('change',interruptFlight);
 function paint(now) {
   frame=0;
   if (flight) {
-    // On a cold connection, buffer at a live set before entering its passage.
-    const forward = flight.end >= flight.start;
-    const segment = Math.min(moves.length-1, Math.max(0, Math.floor(camera ?? flight.start)));
-    const local = (camera ?? flight.start)-segment;
-    const approaching = forward ? local >= .11 && local < .18 : local <= .89 && local > .82;
-    const pack = approaching ? prepareMove(moves[segment]) : null;
-    const buffering = pack && !pack.failed && (!pack.offsets || pack.loaded < pack.offsets[lastTravelFrame+1]);
-    if (!buffering) flight.bufferStart = 0;
-    else if (!flight.bufferStart) flight.bufferStart = now;
-    if (!buffering || now-flight.bufferStart > 8000) {
-      flight.elapsed += Math.max(0,Math.min(32,now-previousTime));
-    }
+    flight.elapsed += Math.max(0,Math.min(40,now-previousTime));
     const progress = clamp(flight.elapsed/flight.duration);
     const eased = smooth(progress);
     const position = flight.start+(flight.end-flight.start)*eased;
@@ -345,12 +268,30 @@ function paint(now) {
     camera += Math.max(-limit, Math.min(limit,step));
   }
   if(Math.abs(camera-target)<.0004) camera=target;
+  world.classList.toggle('camera-moving',Boolean(flight) || camera!==target);
   const from=Math.min(stops.length-2,Math.floor(camera));
   const fraction=clamp(camera-from);
-  const backdrop = scenes[Math.round(camera)].name;
-  if (portraitLayout.matches && world.dataset.backdrop !== backdrop) {
-    world.dataset.backdrop = backdrop;
-    world.style.setProperty('--backdrop-image','url("assets/theatre/'+backdrop+'.webp")');
+  const portrait = portraitLayout.matches;
+  const nearest = Math.round(camera);
+  if (portrait && camera < 6.48) {
+    const current = preparePortrait(nearest);
+    if (current?.ready) {
+      if (world.dataset.backdrop !== stops[nearest][0] || !world.classList.contains('portrait-base')) {
+        world.dataset.backdrop = stops[nearest][0];
+        world.style.setProperty('--backdrop-image','url("'+current.image.src+'")');
+      }
+      world.classList.add('portrait-base');
+      preparePortrait(nearest+1);
+      if (fraction<.5) preparePortrait(nearest-1);
+    }
+  } else {
+    world.classList.remove('portrait-base');
+    const image = scenes[nearest].image;
+    if (image.naturalWidth) {
+      world.style.backgroundImage = 'url("'+image.src+'")';
+      if (portrait) world.style.setProperty('--backdrop-image','url("'+image.src+'")');
+      world.dataset.backdrop = '';
+    }
   }
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
@@ -420,13 +361,17 @@ function paint(now) {
   scenes.forEach((scene,index)=>{
     const visible=index===from || index===from+1;
     const weight=index===from ? 1-weights : weights;
-    if (Math.abs(index-camera)<1.75 && scene.image.dataset.src) {
+    if ((!portrait || camera>6.05) && Math.abs(index-camera)<1.75 && scene.image.dataset.src) {
       scene.image.src=scene.image.dataset.src;
       delete scene.image.dataset.src;
     }
+    if (!portrait && visible && !reduced.matches) {
+      const scale = index===from ? 1+.12*weights : 1+.08*(1-weights);
+      scene.layer.style.transform = scale===1 ? '' : 'scale('+scale+')';
+    } else if (scene.layer.style.transform) scene.layer.style.transform='';
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
-    const active=visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index<7 && portraitLayout.matches && camera<6.48) && !reduced.matches && !document.hidden;
+    const active=!flight && visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index<7 && portraitLayout.matches && camera<6.48) && !reduced.matches && !document.hidden;
     if(scene.video && scene.active!==active){
       scene.active=active;
       if(active) {
@@ -436,19 +381,21 @@ function paint(now) {
     }
 
   });
-  if (!reduced.matches) {
-    prepareMove(moves[from]);
-    if (fraction > .55) prepareMove(moves[from+1]);
-    if (fraction < .45) prepareMove(moves[from-1]);
+  for (const [index,passage] of passages) {
+    if (Math.abs(index-from)>1 || reduced.matches || (portrait && index<6)) {
+      passages.delete(index);
+      if (passage.indexed) passage.indexed.dispose();
+      else {
+        passage.video.removeAttribute('src');
+        passage.video.load();
+      }
+    }
   }
-  if (reduced.matches || t===0 || t===1) { visibleMove=''; requestedKey=''; }
-  if(reduced.matches || portraitPassage) { visibleMove=''; requestedKey=''; film.style.opacity=0; }
-  else if (t > 0 && t < 1) renderMove(moves[from],t);
-  else {
-    film.style.opacity = '0';
-    // Warm the nearest end of the next passage while its painting is playing.
-    if (!decoder) sheet(moves[from], t === 0 ? 0 : lastPage);
-  }
+  if (reduced.matches || portraitPassage || t<=0 || t>=1) {
+    film.style.opacity='0';
+    if (!reduced.matches && !portraitPassage) preparePassage(from);
+  } else renderPassage(from,t);
+  if (!reduced.matches && fraction>.65) preparePassage(from+1);
   const title=Math.min(2,Math.round(camera));
   if(title!==activeTitle) {
     titles.forEach((el,index)=>{el.classList.toggle('current',index===title);el.setAttribute('aria-hidden',String(index!==title));});
