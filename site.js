@@ -57,14 +57,45 @@ function createAmbientFilm(rect) {
   return video;
 }
 
+function showCloudFallback(scene) {
+  if (!scene.cloudSource || !scene.active || scene.cloudImage || reduced.matches || document.hidden) return;
+  const image = new Image();
+  image.alt = '';
+  image.className = 'ambient-film ready';
+  image.style.cssText = scene.video.style.cssText;
+  image.src = scene.cloudSource;
+  scene.video.after(image);
+  scene.cloudImage = image;
+}
+function hideCloudFallback(scene) {
+  scene.cloudImage?.remove();
+  scene.cloudImage = null;
+}
+function playAmbient(scene) {
+  const video = scene.video;
+  if (!scene.active || document.hidden || reduced.matches || !video.paused || scene.starting) return;
+  scene.starting = true;
+  video.play().catch(error => {
+    if (error.name !== 'AbortError') showCloudFallback(scene);
+  }).finally(() => { scene.starting = false; });
+}
+
 function recoverAmbient(scene) {
   const {video} = scene;
   let videoFailures = 0;
+  if (scene.cloudSource) video.addEventListener('playing', () => hideCloudFallback(scene));
+  // Safari can pause muted video while its scene is covered by a transition.
+  // The scene may stay active when it becomes visible again.
+  video.addEventListener('pause', () => {
+    if (scene.active) setTimeout(() => playAmbient(scene),100);
+  });
+  video.addEventListener('canplay', () => playAmbient(scene));
   video.addEventListener('error', () => {
     video.classList.remove('ready');
+    showCloudFallback(scene);
     if (++videoFailures > 2) return;
     setTimeout(() => {
-      if (scene.active) { video.load(); video.play().catch(()=>{}); }
+      if (scene.active) { video.load(); playAmbient(scene); }
       else video.removeAttribute('src');
     },1500*videoFailures);
   });
@@ -72,15 +103,22 @@ function recoverAmbient(scene) {
 }
 
 function updateAmbient(scene, active, source) {
-  if (scene.active === active) return;
+  if (scene.active === active) {
+    if (active && scene.video.paused && performance.now()>=(scene.retryAfter || 0)) {
+      scene.retryAfter = performance.now()+1000;
+      playAmbient(scene);
+    }
+    return;
+  }
   scene.active = active;
   const video = scene.video;
   if (!active) {
     video.pause();
+    if (scene.cloudImage) hideCloudFallback(scene);
     return;
   }
   if (!video.hasAttribute('src') || video.error) video.src = source;
-  video.play().catch(() => {});
+  playAmbient(scene);
 }
 
 const scenes = stops.map(([name], index) => {
@@ -105,6 +143,7 @@ const scenes = stops.map(([name], index) => {
   });
   const video = createAmbientFilm();
   const scene = {name,layer,image,video,active:false};
+  if (index===0) scene.cloudSource = 'assets/theatre/cinema/auditorium-clouds.webp';
   layer.append(video);
   return recoverAmbient(scene);
 });
@@ -136,6 +175,7 @@ function measure() {
       video.style.top = ((height-artHeight*scale)*.5+y*scale)+'px';
       video.style.width = w*scale+'px';
       video.style.height = h*scale+'px';
+      if (scene.cloudImage) scene.cloudImage.style.cssText = video.style.cssText;
       const ticket = index===0 && tickets.get('wide');
       if (ticket) {
         ticket.style.left = ((width-artWidth*scale)*.65+.63*artWidth*scale)+'px';
@@ -383,15 +423,16 @@ const portraitRooms = [...world.querySelectorAll('.portrait-room')];
 const portraitFilms = portraitRooms.map((room,index) => {
   const video = createAmbientFilm(portraitDetails[index]);
   room.firstElementChild.append(video);
-  return recoverAmbient({video,active:false});
+  return recoverAmbient({video,active:false,cloudSource:index===0 ? 'assets/theatre/cinema/auditorium-portrait-clouds.webp' : null});
 });
 function resumeVisibleFilms() {
   if (reduced.matches || document.hidden) return;
   for (const scene of [...scenes,...portraitFilms]) {
-    if (scene.active && scene.video.paused) scene.video.play().catch(()=>{});
+    playAmbient(scene);
   }
 }
 addEventListener('pointerdown',resumeVisibleFilms,{passive:true});
+addEventListener('pageshow',resumeVisibleFilms);
 const portraitBackdrop = document.createElement('div');
 portraitBackdrop.className = 'portrait-backdrop';
 world.prepend(portraitBackdrop);
@@ -834,7 +875,7 @@ function paint(now) {
     portraitGarden.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterGarden))+')';
   }
   portraitFilms.forEach((scene,index) => {
-    const visible = portrait && !portraitRooms[index].hidden && preparedPortraits.get(index)?.ready;
+    const visible = portrait && !portraitRooms[index].hidden && (index===0 || preparedPortraits.get(index)?.ready);
     updateAmbient(scene,Boolean(visible && !reduced.matches && !document.hidden),
       'assets/theatre/cinema/'+stops[index][0]+'-portrait.mp4');
   });
@@ -857,7 +898,8 @@ function paint(now) {
       scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
       scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
     }
-    const active=visible && weight>0 && (!covered || Math.abs(view-index)<.25) && scene.image.naturalWidth>0 && !portrait && !reduced.matches && !document.hidden;
+    const entrance = index===0;
+    const active=visible && weight>0 && (!covered || entrance || Math.abs(view-index)<.25) && (entrance || scene.image.naturalWidth>0) && !portrait && !reduced.matches && !document.hidden;
     updateAmbient(scene,active,'assets/theatre/cinema/'+scene.name+(scene.name==='sky' ? '.mp4?v=swing' : '.mp4'));
   });
   for (const [index,passage] of passages) {
