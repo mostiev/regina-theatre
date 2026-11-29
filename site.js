@@ -23,14 +23,14 @@ const portraitMirror = world.querySelector('.portrait-mirror');
 const shade = world.querySelector('.shade');
 // Original painting size followed by the animated rectangle in source pixels.
 const detailRegions = {
-  auditorium: [1774, 887, 1076, 176, 442, 302],
+  auditorium: [1774, 887, 1070, 168, 454, 316],
   mirror: [1672, 941, 954, 26, 692, 326],
-  sky: [1672, 941, 782, 0, 890, 592],
-  archive: [1600, 900, 160, 310, 462, 584],
-  rehearsal: [1600, 900, 92, 0, 404, 638],
-  foyer: [1600, 900, 816, 0, 372, 432],
-  workshop: [1600, 900, 754, 0, 242, 368],
-  garden: [1600, 900, 390, 0, 1210, 580],
+  sky: [1672, 941, 776, 0, 896, 598],
+  archive: [1672, 941, 160, 318, 496, 622],
+  rehearsal: [1672, 941, 90, 0, 434, 672],
+  foyer: [1672, 941, 854, 0, 386, 450],
+  workshop: [1672, 941, 790, 0, 320, 392],
+  garden: [1672, 941, 402, 0, 1270, 612],
 };
 const scenes = stops.map(([name], index) => {
   let layer = world.querySelectorAll('.scene')[index];
@@ -40,7 +40,7 @@ const scenes = stops.map(([name], index) => {
     const img = new Image();
     img.alt = '';
     img.decoding = 'async';
-    img.dataset.src = 'assets/theatre/' + name + '.webp';
+    img.dataset.src = 'assets/theatre/' + name + '.webp?v=canvas2';
     layer.append(img);
     portraitHall.before(layer);
   }
@@ -490,7 +490,7 @@ function paint(now) {
     if(scene.video && scene.active!==active){
       scene.active=active;
       if(active) {
-        if(!scene.video.hasAttribute('src')) scene.video.src='assets/theatre/details/'+scene.name+'.mp4';
+        if(!scene.video.hasAttribute('src')) scene.video.src='assets/theatre/details/'+scene.name+'.mp4?v=canvas2';
         scene.video.play().catch(()=>{});
       } else scene.video.pause();
     }
