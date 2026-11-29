@@ -3,6 +3,7 @@ const journey = document.querySelector('.journey');
 const stage = journey.querySelector('.stage');
 const titles = [...stage.querySelectorAll('.title')];
 const locationLabel = stage.querySelector('.location');
+const portraitLayout = matchMedia('(max-width:650px) and (orientation:portrait)');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const stops = [
   ['auditorium', 'Зрительный зал'], ['mirror', 'Гримёрная'], ['sky', 'Сцена'],
@@ -57,11 +58,11 @@ function measure() {
     const y = document.querySelector(stop[2]).offsetTop-height*.25;
     positions.push(Math.max(positions.at(-1)+1, Math.min(bottom,y)));
   }
-  const zoom = Math.max(world.clientWidth/1364,world.clientHeight/768);
+  const zoom = Math.max(film.clientWidth/1364,film.clientHeight/768);
   tileWidth = 1364*zoom;
   tileHeight = 768*zoom;
-  cropX = (world.clientWidth-tileWidth)*.65;
-  cropY = (world.clientHeight-tileHeight)*.5;
+  cropX = (film.clientWidth-tileWidth)*.65;
+  cropY = (film.clientHeight-tileHeight)*.5;
   film.style.setProperty('--sheet-width',tileWidth*2+'px');
   film.style.setProperty('--sheet-height',tileHeight+'px');
   lastDraw = '';
@@ -94,6 +95,7 @@ const framesPerSheet = 2;
 const lastPage = Math.floor(lastTravelFrame / framesPerSheet);
 // Each H.264 access unit is independent, so a gesture can reverse immediately.
 const packs = new Map();
+const travelFile = portraitLayout.matches ? 'compact.avc' : 'frames.avc';
 const surface = document.createElement('canvas');
 surface.width = 1364;
 surface.height = 768;
@@ -107,6 +109,10 @@ if (window.VideoDecoder && context) {
         const request = pending.get(frame.timestamp);
         pending.delete(frame.timestamp);
         if (request && request.move === visibleMove) {
+          if (surface.width !== frame.displayWidth || surface.height !== frame.displayHeight) {
+            surface.width = frame.displayWidth;
+            surface.height = frame.displayHeight;
+          }
           context.drawImage(frame,0,0);
           if (film.firstChild !== surface) film.replaceChildren(surface);
           film.style.opacity = request.opacity;
@@ -131,7 +137,7 @@ function prepareMove(move) {
   const pack = {};
   packs.set(move,pack);
   if (packs.size > 3) packs.delete(packs.keys().next().value);
-  fetch('assets/theatre/travel/'+move+'/frames.avc').then(async response => {
+  fetch('assets/theatre/travel/'+move+'/'+travelFile).then(async response => {
     if (!response.ok) throw Error(response.status);
     const size = Number(response.headers.get('Content-Length'));
     if (!size || !response.body || response.headers.get('Content-Encoding')) {
@@ -333,6 +339,11 @@ function paint(now) {
   if(Math.abs(camera-target)<.0004) camera=target;
   const from=Math.min(stops.length-2,Math.floor(camera));
   const fraction=clamp(camera-from);
+  const backdrop = scenes[Math.round(camera)].name;
+  if (portraitLayout.matches && world.dataset.backdrop !== backdrop) {
+    world.dataset.backdrop = backdrop;
+    world.style.setProperty('--backdrop-image','url("assets/theatre/'+backdrop+'.webp")');
+  }
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
   scenes.forEach((scene,index)=>{

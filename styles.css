@@ -77,3 +77,44 @@ footer {color:var(--paper);background:linear-gradient(transparent,#101b1ce8);tex
 }
 
 main {overflow-x:clip}
+
+.biography {width:min(80rem,92%);padding-block:clamp(4rem,9vh,8rem)}
+.biography-layout {display:grid;grid-template-columns:minmax(13rem,.78fr) minmax(18rem,1fr);gap:clamp(2rem,5vw,5rem);align-items:start;margin-top:2rem}
+.biography-portrait {position:sticky;top:2rem}
+.biography-portrait img {display:block;width:100%;height:auto;box-shadow:0 1.4rem 3rem #07131544}
+.biography-story {position:relative;isolation:isolate;max-width:48ch;font:1.08rem/1.65 Arial,sans-serif}
+.biography-story::before {content:"";position:absolute;inset:-2rem -3rem;z-index:-1;background:linear-gradient(90deg,transparent,#10181ae6 9%,#10181ae6 88%,transparent);mask-image:linear-gradient(transparent,#000 2rem,#000 calc(100% - 2rem),transparent)}
+.biography-story p+p {margin-top:1.1em}
+.biography-story p:first-child,.biography-story p:last-child {font:clamp(1.4rem,2vw,1.95rem)/1.35 Georgia,serif}
+.biography-story p:last-child {color:var(--gold)}
+
+@media(max-width:650px) and (orientation:portrait){
+  :root {--panorama-top:clamp(5rem,18svh,11rem);--panorama-height:56.3vw}
+  .film-world {background:#142022}
+  .film-world::before {content:"";position:absolute;inset:-12px;background:linear-gradient(180deg,#1017189c,#111e20b5 52%,#101c1eee),var(--backdrop-image) center/cover;filter:blur(8px)}
+  .film-world .scene,.film-world .travel-frame {inset:var(--panorama-top) 0 auto;height:var(--panorama-height)}
+  .film-world .scene img,.ambient-film,.travel-frame canvas {object-fit:contain;object-position:center}
+  .film-world .shade {background:linear-gradient(to bottom,transparent calc(var(--panorama-top) + var(--panorama-height) - 10px),#16202270 calc(var(--panorama-top) + var(--panorama-height) + 2rem),transparent 85%)}
+  header {padding:.65rem 1rem;align-items:center;border:0;background:transparent}
+  header .brand {font-size:1.04rem;line-height:1.06;max-width:7rem}
+  nav {gap:clamp(.4rem,2vw,.85rem)}
+  nav a {display:inline-flex;align-items:center;min-height:44px;font-size:.81rem}
+  .titles {top:calc(var(--panorama-top) + var(--panorama-height) + clamp(1.3rem,5svh,3.5rem));left:6vw;width:88%;transform:none}
+  .title h1,.title h2 {font-size:clamp(2.65rem,10vw,4.1rem);line-height:1.02}
+  .tour-line {margin-top:.45em;font-size:clamp(1.25rem,5.7vw,1.75rem)}
+  .stage-foot {bottom:clamp(.8rem,3svh,1.8rem);left:6vw;right:6vw}
+  .stage-foot a,footer a {padding-block:.8rem}
+  .block {width:100%;padding:2.3rem 6vw}
+  .block::before {inset:-.5rem 0;background:linear-gradient(transparent,#122022eb 2rem,#122022f0 calc(100% - 2rem),transparent)}
+  .biography-layout {display:flex;flex-direction:column;gap:1.6rem;margin-top:1.25rem}
+  .biography-portrait {position:static;width:min(78%,19rem)}
+  .biography-story {font-size:1.06rem;line-height:1.65}
+  .biography-story::before {display:none}
+  .menu-list a {min-height:44px}
+  footer {padding-inline:6vw}
+}
+@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
+  .journey {height:280svh}
+  .journey + #about {margin-top:30svh}
+  #events + #shop {margin-top:18svh}
+}
