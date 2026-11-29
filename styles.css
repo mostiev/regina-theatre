@@ -137,7 +137,7 @@ main {overflow-x:clip}
 }
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
   .portrait-hall .portrait-painting::after {content:"";position:absolute;inset:0;background:inherit;mask-image:radial-gradient(ellipse 20% 6.8% at 50% 41%,#000 48%,transparent 100%);animation:portrait-clouds 7s ease-in-out infinite alternate}
-  @keyframes portrait-clouds {from{transform:translate(-.8%,.09%)}to{transform:translate(.9%,-.15%)}}
+  @keyframes portrait-clouds {from{transform:translate(-2.3%,.3%)}to{transform:translate(2.5%,-.4%)}}
 }
 
 @media(max-width:650px) and (orientation:portrait){
@@ -145,16 +145,16 @@ main {overflow-x:clip}
   .titles:has(.title:nth-child(2).current) {top:66%;text-shadow:0 2px 12px #10101d}
 }
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
-  .portrait-mirror .portrait-painting::after {
+  .portrait-mirror .portrait-painting::before,.portrait-mirror .portrait-painting::after {
     content:"";position:absolute;inset:0;background:inherit;
-    mask-image:radial-gradient(ellipse 7% 3.5% at 35% 16.5%,black,transparent),
-      radial-gradient(ellipse 8% 4% at 87% 16%,black,transparent),
-      radial-gradient(ellipse 8% 4% at 29% 25%,black,transparent),
-      radial-gradient(ellipse 8% 4% at 89% 25%,black,transparent),
-      radial-gradient(ellipse 8% 4% at 30% 34%,black,transparent);
-    animation:mirror-glow 3.8s ease-in-out infinite alternate;
+    mask-image:radial-gradient(ellipse 8% 4% at 35% 16.5%,black 34%,transparent),radial-gradient(ellipse 8% 4% at 89% 25%,black 34%,transparent);
+    animation:mirror-glow 4.7s ease-in-out infinite;
   }
-  @keyframes mirror-glow {from{filter:brightness(.86)}to{filter:brightness(1.24)}}
+  .portrait-mirror .portrait-painting::after {
+    mask-image:radial-gradient(ellipse 8% 4% at 29% 25%,black 34%,transparent),radial-gradient(ellipse 7% 3.5% at 87% 16%,black 34%,transparent);
+    animation-duration:6.3s;animation-delay:-2.1s;
+  }
+  @keyframes mirror-glow {0%,100%{filter:brightness(.78)}28%{filter:brightness(1.48)}48%{filter:brightness(.55)}59%{filter:brightness(1.16)}72%{filter:brightness(.8)}}
 }
 
 @media(max-width:650px) and (orientation:portrait){
@@ -172,7 +172,7 @@ main {overflow-x:clip}
     mask-image:radial-gradient(ellipse 24% 6.2% at 64% 51.8%,black 60%,transparent 100%);
     animation-duration:14s;animation-direction:alternate-reverse;
   }
-  @keyframes sky-cloud-drift {from{transform:translate(-1.25%,.12%)}to{transform:translate(1.65%,-.24%)}}
+  @keyframes sky-cloud-drift {from{transform:translate(-3.2%,.35%)}to{transform:translate(3.4%,-.45%)}}
 }
 
 @media(max-width:650px) and (orientation:portrait){
@@ -189,7 +189,7 @@ main {overflow-x:clip}
     transform-origin:64.5% 24%;animation-duration:5.8s;animation-delay:-3s;
     clip-path:polygon(51% 25%,78.5% 25%,79% 53.6%,53% 53.6%,53% 44%,50% 40%);
   }
-  @keyframes dress-sway {from{transform:rotate(-.55deg)}to{transform:rotate(.65deg)}}
+  @keyframes dress-sway {from{transform:rotate(-1.45deg)}to{transform:rotate(1.65deg)}}
 }
 
 @media(max-width:650px) and (orientation:portrait){
@@ -209,7 +209,7 @@ main {overflow-x:clip}
     clip-path:polygon(33% 23%,43% 25%,44.5% 44%,43% 46%,39% 48%,34% 50%,36% 43%,34% 37%);
     animation-duration:6.7s;animation-delay:-2.3s;
   }
-  @keyframes linen-breeze {from{transform:skewX(-.35deg)}to{transform:skewX(.52deg)}}
+  @keyframes linen-breeze {from{transform:skewX(-1.1deg)}to{transform:skewX(1.35deg)}}
 }
 
 @media(max-width:650px) and (orientation:portrait){
@@ -220,7 +220,7 @@ main {overflow-x:clip}
   .chapter-window:has(+ #events) {height:170svh}
   .portrait-foyer .portrait-painting::before,.portrait-foyer .portrait-painting::after {
     content:"";position:absolute;inset:0;background:inherit;
-    filter:brightness(1.19);
+    filter:brightness(1.55);
     mask-image:radial-gradient(ellipse 17% 5.3% at 50% 27.3%,black 52%,transparent);
     animation:chandelier-light 4.3s ease-in-out infinite alternate;
   }
@@ -247,7 +247,7 @@ main {overflow-x:clip}
     clip-path:polygon(56% 16.2%,77% 16.2%,82% 44.5%,72% 47%,72% 56%,64% 56%,63% 47%,52% 44%);
     animation-duration:5.6s;animation-delay:-2.7s;
   }
-  @keyframes marionette-sway {from{transform:skewX(-.72deg)}to{transform:skewX(.86deg)}}
+  @keyframes marionette-sway {from{transform:skewX(-1.75deg)}to{transform:skewX(1.95deg)}}
 }
 
 .film-world {background-image:url("data:image/webp;base64,UklGRkYDAABXRUJQVlA4IDoDAAAwEACdASpgADAAPuVcoU6pJSMiONtqASAciWwAvgOugrXuJY71ZFeXi7js84KwlD+w6Vwil0BuYoMdqM9GRPnklxkXQM3bnSfyPMYcVCju9kTmPfjnl1eCNVuuF3xZtua8UFl6mHN4fKz2ToDoYjdj/PajUDMcOjsJqOy19ZTGOa0NUkgbB1e0LkAA/vnFm/Yryb4Wp2Z5ByHcOBE3UgC/2JQiPvYTXCfVhuI/ovIULQd/flHNmlOYrrPn2wxvG3bmJNesDXWj+ZOgh4AhXc6vU/BfRg24GBLHtVgvd/Bodgk4XebDKOoAFKDcLsTByACQTOItOK0aTDbfIGHZdk3EtC7JygWEA91puMJvqGLuh+SccYTPZV+KTXeqocnf5h+O66lHFfEf4qJMijP/xxEWBuFs72yCHpyBu49//jFFXHV7jNlrKbPjLfRguYZOn2oJNd1lK3GCv8Q8Iwloxmof4HZUwGiz0Il7AXNKqOlCVdx5js2k+DYOUAoXbIK+x9o8gar/KX8Qcv+Nlc9ShAz0AFWPgw996cw9EyjBuwZ/e3/u312TtUcxGbDPvBnoeREhFGNOmFqA4RM/zSRv6VPPHPtisJo4nVTl4629db5GxFp+9Fw5ntNvYINi41PiW8RBcQbZoa0sT67AmYPx6mvOaN+teOuBuIZEdT/mdl8lL8EbH+5MoEAAJpNHbeWjGMV9EDAcuGfLYo3xLb0QQEfX/yhT/7xNH3mvb0rL5dy+jiMnAZDFv9c4loi4ZQUu11sFo7t9JemEdYakkIkHbsYHJvBZLWGeYyLb22usxE9uOyzcxnNOJbzS7KOdDEhgVLy/ExnZ34m0PxzzwDLaFr9cnXQAGO4MlIAuJ4D4k/MQj8ZaUDL+X3+EI+PPA6YkaLKg8MdHmxiF0VW9NvKpVdfN+gJYoIGq+p41GeQ7zB7HZ2v2GfCNyVyklk+lvLwq4vCqndk+BOcem6FngawdjZl3RBISpdQm8F1kmuqa0xhYcrd0cxZwfunz2x6BZnXUcA3ILg02kwdtyH3534gOu55R29wbP2d5SJc+NJJh5nGYeoZTjaur/N4u/w3ISlFKN6OBGrhq2SzCAAAA");background-size:cover;background-position:65% center;background-repeat:no-repeat}
@@ -271,7 +271,7 @@ main {overflow-x:clip}
     mask-image:radial-gradient(ellipse 21% 9% at 89% 47%,black 60%,transparent);
     transform-origin:99% 55%;animation-duration:4.9s;animation-delay:-2.2s;
   }
-  @keyframes garden-leaves {from{transform:rotate(-.36deg)}to{transform:rotate(.46deg)}}
+  @keyframes garden-leaves {from{transform:rotate(-1.2deg)}to{transform:rotate(1.4deg)}}
 }
 
 @media(max-width:650px) and (orientation:portrait){
@@ -300,4 +300,15 @@ html:has(.reel-player[open]) {overflow:hidden}
 @media(max-width:650px){
   .reel-strip {display:flex;overflow-x:auto;gap:.8rem;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
   .reel {flex:0 0 40%;scroll-snap-align:start}
+}
+
+@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
+  .portrait-sky:not([hidden]) .hanging-moon {
+    position:absolute;inset:0;z-index:1;pointer-events:none;
+    background:var(--portrait-art) center/100% 100%;
+    mask-image:radial-gradient(ellipse 16% 8.5% at 74% 23%,black 75%,transparent),
+      radial-gradient(ellipse 3.3% 8% at 74% 16%,black 65%,transparent);
+    transform-origin:74% 10%;animation:moon-swing 2.8s ease-in-out infinite alternate;
+  }
+  @keyframes moon-swing {from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
 }

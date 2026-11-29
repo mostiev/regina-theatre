@@ -455,7 +455,7 @@ function paint(now) {
     if(scene.video && scene.active!==active){
       scene.active=active;
       if(active) {
-        if(!scene.video.hasAttribute('src')) scene.video.src='assets/theatre/'+scene.name+'-motion.mp4';
+        if(!scene.video.hasAttribute('src')) scene.video.src='assets/theatre/'+scene.name+'-motion.mp4?v=living-sets';
         scene.video.play().catch(()=>{});
       } else scene.video.pause();
     }
