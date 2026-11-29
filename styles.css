@@ -247,12 +247,8 @@ main {overflow-x:clip}
 
 .film-world {background-image:url("data:image/webp;base64,UklGRkYDAABXRUJQVlA4IDoDAAAwEACdASpgADAAPuVcoU6pJSMiONtqASAciWwAvgOugrXuJY71ZFeXi7js84KwlD+w6Vwil0BuYoMdqM9GRPnklxkXQM3bnSfyPMYcVCju9kTmPfjnl1eCNVuuF3xZtua8UFl6mHN4fKz2ToDoYjdj/PajUDMcOjsJqOy19ZTGOa0NUkgbB1e0LkAA/vnFm/Yryb4Wp2Z5ByHcOBE3UgC/2JQiPvYTXCfVhuI/ovIULQd/flHNmlOYrrPn2wxvG3bmJNesDXWj+ZOgh4AhXc6vU/BfRg24GBLHtVgvd/Bodgk4XebDKOoAFKDcLsTByACQTOItOK0aTDbfIGHZdk3EtC7JygWEA91puMJvqGLuh+SccYTPZV+KTXeqocnf5h+O66lHFfEf4qJMijP/xxEWBuFs72yCHpyBu49//jFFXHV7jNlrKbPjLfRguYZOn2oJNd1lK3GCv8Q8Iwloxmof4HZUwGiz0Il7AXNKqOlCVdx5js2k+DYOUAoXbIK+x9o8gar/KX8Qcv+Nlc9ShAz0AFWPgw996cw9EyjBuwZ/e3/u312TtUcxGbDPvBnoeREhFGNOmFqA4RM/zSRv6VPPHPtisJo4nVTl4629db5GxFp+9Fw5ntNvYINi41PiW8RBcQbZoa0sT67AmYPx6mvOaN+teOuBuIZEdT/mdl8lL8EbH+5MoEAAJpNHbeWjGMV9EDAcuGfLYo3xLb0QQEfX/yhT/7xNH3mvb0rL5dy+jiMnAZDFv9c4loi4ZQUu11sFo7t9JemEdYakkIkHbsYHJvBZLWGeYyLb22usxE9uOyzcxnNOJbzS7KOdDEhgVLy/ExnZ34m0PxzzwDLaFr9cnXQAGO4MlIAuJ4D4k/MQj8ZaUDL+X3+EI+PPA6YkaLKg8MdHmxiF0VW9NvKpVdfN+gJYoIGq+p41GeQ7zB7HZ2v2GfCNyVyklk+lvLwq4vCqndk+BOcem6FngawdjZl3RBISpdQm8F1kmuqa0xhYcrd0cxZwfunz2x6BZnXUcA3ILg02kwdtyH3534gOu55R29wbP2d5SJc+NJJh5nGYeoZTjaur/N4u/w3ISlFKN6OBGrhq2SzCAAAA");background-size:cover;background-position:65% center;background-repeat:no-repeat}
 @media(max-width:650px) and (orientation:portrait){
-  .film-world.portrait-base::before {inset:0;background:var(--backdrop-image) center/100% max(100%,216.67vw) no-repeat;filter:none}
-}
-
-@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
-  .camera-moving .portrait-room:not([hidden]) .portrait-painting {will-change:transform}
-  .camera-moving .portrait-painting::before,.camera-moving .portrait-painting::after {animation-play-state:paused}
+  .film-world.portrait-base::before {display:none}
+  .portrait-base .portrait-backdrop {position:absolute;inset:0;background-position:center;background-size:100% max(100%,216.67vw);background-repeat:no-repeat}
 }
 
 @media(max-width:650px) and (orientation:portrait){
@@ -271,5 +267,15 @@ main {overflow-x:clip}
     transform-origin:99% 55%;animation-duration:4.9s;animation-delay:-2.2s;
   }
   @keyframes garden-leaves {from{transform:rotate(-.36deg)}to{transform:rotate(.46deg)}}
-  .camera-moving .portrait-garden .portrait-painting::before,.camera-moving .portrait-garden .portrait-painting::after {animation-play-state:paused}
+}
+
+@media(max-width:650px) and (orientation:portrait){
+  .film-world .scene,.film-world .travel-frame {display:none}
+  .portrait-room.decoded.nearby {display:grid;place-items:center;position:absolute;inset:0;overflow:hidden;will-change:opacity}
+  .portrait-room.decoded[hidden] {opacity:0!important;pointer-events:none}
+  .portrait-painting > img {position:absolute;inset:0;width:100%;height:100%;z-index:-1;transform:translateZ(0)}
+  .portrait-room.decoded .portrait-painting {isolation:isolate;will-change:transform}
+  .camera-moving .portrait-room.decoded .portrait-painting {background-image:none}
+  .camera-moving .portrait-room .portrait-painting::before,.camera-moving .portrait-room .portrait-painting::after,
+  .portrait-room[hidden] .portrait-painting::before,.portrait-room[hidden] .portrait-painting::after {visibility:hidden;animation-play-state:paused}
 }

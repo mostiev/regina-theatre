@@ -137,24 +137,49 @@ function renderPassage(index,t) {
   film.style.opacity = String(accuracy*smooth(clamp(Math.min(t,1-t)/.12)));
 }
 
+const portraitRooms = [...world.querySelectorAll('.portrait-room')];
+const portraitBackdrop = document.createElement('div');
+portraitBackdrop.className = 'portrait-backdrop';
+world.prepend(portraitBackdrop);
 const preparedPortraits = new Map();
-function preparePortrait(index) {
+function preparePortrait(index, priority = 'auto') {
   if (index < 0 || index >= stops.length) return;
   let entry = preparedPortraits.get(index);
   if (entry && (!entry.retryAt || entry.attempts >= 3 || performance.now()<entry.retryAt)) return entry;
   const image = new Image();
   entry = {image,ready:false,attempts:(entry?.attempts || 0)+1};
   preparedPortraits.set(index,entry);
+  image.decoding = 'async';
+  image.fetchPriority = priority;
   image.src = 'assets/theatre/'+stops[index][0]+'-portrait.webp';
-  image.decode().then(() => {entry.ready=true; schedule();}).catch(() => {
+  image.decode().then(() => {
+    image.alt = '';
+    portraitRooms[index].firstElementChild.prepend(image);
+    portraitRooms[index].classList.add('decoded');
+    entry.ready = true;
+    schedule();
+  }).catch(() => {
     entry.retryAt=performance.now()+3000;
     setTimeout(schedule,3100);
   });
   return entry;
 }
 
+// Once scrolling starts, use spare bandwidth for the next doorways in route order.
+function warmPortraits(nearest) {
+  const next = preparePortrait(nearest+1);
+  if (!next?.ready || scrollY <= 0 || navigator.connection?.saveData) return;
+  for (let index=nearest+2; index<=Math.min(nearest+3,stops.length-1); index++) {
+    if (!preparePortrait(index,'low').ready) break;
+  }
+}
+
+function hideRoom(room, hidden) {
+  if (room.hidden !== hidden) room.hidden = hidden;
+}
+
 // Keep the painted doorway in place until the next room can actually be drawn.
-let portraitPosition;
+let portraitPosition, stagedRoom;
 function portraitView(target, elapsed) {
   preparePortrait(Math.round(target));
   if (portraitPosition === undefined || reduced.matches) portraitPosition = target;
@@ -286,21 +311,28 @@ function paint(now) {
   }
   if(Math.abs(camera-target)<.0004) camera=target;
   const portrait = portraitLayout.matches;
-  if (!portrait) portraitPosition = undefined;
+  if (!portrait) portraitPosition = stagedRoom = undefined;
   const view = portrait ? portraitView(camera,elapsed) : camera;
-  world.classList.toggle('camera-moving',Boolean(flight) || camera!==target || view!==camera);
+  const moving = Boolean(flight) || camera!==target || view!==camera;
+  world.classList.toggle('camera-moving',moving);
   const from=Math.min(stops.length-2,Math.floor(view));
   const fraction=clamp(view-from);
   const nearest = Math.round(view);
   if (portrait) {
+    // Change the compositor's working set between doorways, while one painting fills the screen.
+    const stageIndex = Math.floor(view);
+    if (stagedRoom !== stageIndex) {
+      stagedRoom = stageIndex;
+      portraitRooms.forEach((room,index)=>room.classList.toggle('nearby',Math.abs(index-stageIndex)<=1));
+    }
     const current = preparePortrait(nearest);
     if (current?.ready) {
-      if (world.dataset.backdrop !== stops[nearest][0] || !world.classList.contains('portrait-base')) {
+      if ((!moving && world.dataset.backdrop !== stops[nearest][0]) || !world.classList.contains('portrait-base')) {
         world.dataset.backdrop = stops[nearest][0];
-        world.style.setProperty('--backdrop-image','url("'+current.image.src+'")');
+        portraitBackdrop.style.backgroundImage = 'url("'+current.image.src+'")';
       }
       world.classList.add('portrait-base');
-      preparePortrait(nearest+1);
+      warmPortraits(nearest);
       if (fraction<.5) preparePortrait(nearest-1);
     }
   } else {
@@ -323,8 +355,8 @@ function paint(now) {
   const archZoom = 1+12*foyerArch*foyerArch;
   const enterGarden = portrait && preparedPortraits.get(7)?.ready ? smooth(clamp((view-6.18)/.62)) : 0;
   const workshopZoom = 1 + 12*enterGarden*enterGarden;
-  portraitHall.hidden = !portraitLayout.matches || enterMirror === 1;
-  portraitMirror.hidden = !portraitLayout.matches || enterMirror === 0 || enterSky === 1;
+  hideRoom(portraitHall, !portraitLayout.matches || enterMirror === 1);
+  hideRoom(portraitMirror, !portraitLayout.matches || enterMirror === 0 || enterSky === 1);
   if (!portraitHall.hidden) {
     portraitHall.firstElementChild.style.transform = 'scale('+(1+.11*enterMirror)+')';
   }
@@ -332,17 +364,17 @@ function paint(now) {
     portraitMirror.style.opacity = enterMirror;
     portraitMirror.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterMirror)+.28*enterSky)+')';
   }
-  portraitSky.hidden = !portraitLayout.matches || enterSky === 0 || enterArchive === 1;
+  hideRoom(portraitSky, !portraitLayout.matches || enterSky === 0 || enterArchive === 1);
   if (!portraitSky.hidden) {
     portraitSky.style.opacity = enterSky;
     portraitSky.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterSky)+.17*enterArchive)+')';
   }
-  portraitArchive.hidden = !portraitLayout.matches || enterArchive === 0 || throughArch === 1;
+  hideRoom(portraitArchive, !portraitLayout.matches || enterArchive === 0 || throughArch === 1);
   if (!portraitArchive.hidden) {
     portraitArchive.style.opacity = enterArchive;
     portraitArchive.firstElementChild.style.transform = 'scale('+(1+.06*(1-enterArchive)+5.6*throughArch*throughArch)+')';
   }
-  portraitRehearsal.hidden = !portraitLayout.matches || throughArch === 0 || throughDoors === 1;
+  hideRoom(portraitRehearsal, !portraitLayout.matches || throughArch === 0 || throughDoors === 1);
   if (!portraitRehearsal.hidden) {
     // The opening starts at the lit doorway on the right of the wardrobe.
     const rim = 1-throughArch;
@@ -351,7 +383,7 @@ function paint(now) {
     portraitRehearsal.style.opacity = smooth(clamp(throughArch/.22));
     portraitRehearsal.firstElementChild.style.transform = 'scale('+(doorZoom+.1*rim)+')';
   }
-  portraitFoyer.hidden = !portraitLayout.matches || throughDoors === 0 || foyerArch === 1;
+  hideRoom(portraitFoyer, !portraitLayout.matches || throughDoors === 0 || foyerArch === 1);
   if (!portraitFoyer.hidden) {
     // Project the painted door opening about the same pivot as the camera zoom.
     const left = Math.max(0,79.5-8.8*doorZoom);
@@ -363,7 +395,7 @@ function paint(now) {
     portraitFoyer.style.opacity = smooth(clamp(throughDoors/.25));
     portraitFoyer.firstElementChild.style.transform = 'scale('+(archZoom+.06*(1-throughDoors))+')';
   }
-  portraitWorkshop.hidden = !portraitLayout.matches || foyerArch === 0 || enterGarden === 1;
+  hideRoom(portraitWorkshop, !portraitLayout.matches || foyerArch === 0 || enterGarden === 1);
   if (!portraitWorkshop.hidden) {
     // Keep the reveal inside the far arch as its painted jambs move out of frame.
     const left = Math.max(0,59-7*archZoom);
@@ -376,7 +408,7 @@ function paint(now) {
     portraitWorkshop.style.opacity = smooth(clamp(foyerArch/.23));
     portraitWorkshop.firstElementChild.style.transform = 'scale('+(workshopZoom+.06*(1-foyerArch))+')';
   }
-  portraitGarden.hidden = enterGarden === 0;
+  hideRoom(portraitGarden, enterGarden === 0);
   if (!portraitGarden.hidden) {
     // Project the miniature garden doorway around its centre in the workshop painting.
     const side = Math.max(0,50-8*workshopZoom);
@@ -388,6 +420,7 @@ function paint(now) {
     portraitGarden.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterGarden))+')';
   }
   scenes.forEach((scene,index)=>{
+    if (portrait && !scene.active) return;
     const visible=index===from || index===from+1;
     const weight=index===from ? 1-weights : weights;
     if (!portrait && Math.abs(index-camera)<1.75 && scene.image.dataset.src) {
