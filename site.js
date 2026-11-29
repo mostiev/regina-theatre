@@ -153,6 +153,22 @@ function preparePortrait(index) {
   return entry;
 }
 
+// Keep the painted doorway in place until the next room can actually be drawn.
+let portraitPosition;
+function portraitView(target, elapsed) {
+  preparePortrait(Math.round(target));
+  if (portraitPosition === undefined || reduced.matches) portraitPosition = target;
+  const distance = target - portraitPosition;
+  if (!distance) return target;
+  const limit = Math.min(elapsed,32)*.0025;
+  const next = portraitPosition + Math.sign(distance)*Math.min(Math.abs(distance),limit);
+  const incoming = preparePortrait(distance > 0 ? Math.ceil(next) : Math.floor(next));
+  if (!incoming.ready && !(incoming.retryAt && incoming.attempts >= 3)) return portraitPosition;
+  portraitPosition = next;
+  if (portraitPosition !== target) schedule();
+  return portraitPosition;
+}
+
 let lastRawPosition;
 let movingTarget = 0;
 let restTarget = null;
@@ -269,11 +285,13 @@ function paint(now) {
     camera += Math.max(-limit, Math.min(limit,step));
   }
   if(Math.abs(camera-target)<.0004) camera=target;
-  world.classList.toggle('camera-moving',Boolean(flight) || camera!==target);
-  const from=Math.min(stops.length-2,Math.floor(camera));
-  const fraction=clamp(camera-from);
   const portrait = portraitLayout.matches;
-  const nearest = Math.round(camera);
+  if (!portrait) portraitPosition = undefined;
+  const view = portrait ? portraitView(camera,elapsed) : camera;
+  world.classList.toggle('camera-moving',Boolean(flight) || camera!==target || view!==camera);
+  const from=Math.min(stops.length-2,Math.floor(view));
+  const fraction=clamp(view-from);
+  const nearest = Math.round(view);
   if (portrait) {
     const current = preparePortrait(nearest);
     if (current?.ready) {
@@ -295,15 +313,15 @@ function paint(now) {
   }
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
-  const enterMirror = smooth(clamp((camera-.15)/.67));
-  const enterSky = smooth(clamp((camera-1.12)/.71));
-  const enterArchive = smooth(clamp((camera-2.06)/.55));
-  const throughArch = smooth(clamp((camera-3.46)/.38));
-  const throughDoors = smooth(clamp((camera-4.46)/.38));
+  const enterMirror = smooth(clamp((view-.15)/.67));
+  const enterSky = smooth(clamp((view-1.12)/.71));
+  const enterArchive = smooth(clamp((view-2.06)/.55));
+  const throughArch = smooth(clamp((view-3.46)/.38));
+  const throughDoors = smooth(clamp((view-4.46)/.38));
   const doorZoom = 1 + 13*throughDoors*throughDoors;
-  const foyerArch = smooth(clamp((camera-5.24)/.54));
+  const foyerArch = smooth(clamp((view-5.24)/.54));
   const archZoom = 1+12*foyerArch*foyerArch;
-  const enterGarden = portrait && preparedPortraits.get(7)?.ready ? smooth(clamp((camera-6.18)/.62)) : 0;
+  const enterGarden = portrait && preparedPortraits.get(7)?.ready ? smooth(clamp((view-6.18)/.62)) : 0;
   const workshopZoom = 1 + 12*enterGarden*enterGarden;
   portraitHall.hidden = !portraitLayout.matches || enterMirror === 1;
   portraitMirror.hidden = !portraitLayout.matches || enterMirror === 0 || enterSky === 1;
@@ -407,13 +425,13 @@ function paint(now) {
     if (!reduced.matches && !portrait) preparePassage(from);
   } else renderPassage(from,t);
   if (!reduced.matches && fraction>.65) preparePassage(from+1);
-  const title=Math.min(2,Math.round(camera));
+  const title=Math.min(2,Math.round(view));
   if(title!==activeTitle) {
     titles.forEach((el,index)=>{el.classList.toggle('current',index===title);el.setAttribute('aria-hidden',String(index!==title));});
     activeTitle=title;
     locationLabel.textContent=stops[title][1];
   }
-  titles[title].style.opacity=camera<2 ? String(clamp(Math.abs(fraction-.5)/.13)) : '1';
+  titles[title].style.opacity=view<2 ? String(clamp(Math.abs(fraction-.5)/.13)) : '1';
   journey.style.setProperty('--progress',Math.max(.015,clamp(scrollY/introEnd)));
   if(camera!==target) schedule();
 }
