@@ -13,6 +13,7 @@ const stops = [
 ];
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
 const portraitHall = world.querySelector('.portrait-hall');
+const portraitRehearsal = world.querySelector('.portrait-rehearsal');
 const portraitArchive = world.querySelector('.portrait-archive');
 const portraitSky = world.querySelector('.portrait-sky');
 const portraitMirror = world.querySelector('.portrait-mirror');
@@ -131,7 +132,7 @@ if (window.VideoDecoder && context) {
 }
 
 function prepareMove(move) {
-  if (!decoder || !move || (portraitLayout.matches && (move === moves[0] || move === moves[1] || move === moves[2]))) return;
+  if (!decoder || !move || (portraitLayout.matches && moves.indexOf(move) < 4)) return;
   if (packs.has(move)) {
     const recent = packs.get(move);
     packs.delete(move);
@@ -350,11 +351,12 @@ function paint(now) {
   }
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
-  const portraitPassage = portraitLayout.matches && from < 3;
+  const portraitPassage = portraitLayout.matches && from < 4;
   const enterMirror = smooth(clamp((camera-.15)/.67));
   const enterSky = smooth(clamp((camera-1.12)/.71));
   const enterArchive = smooth(clamp((camera-2.06)/.55));
-  const leaveArchive = smooth(clamp((camera-3.12)/.36));
+  const throughArch = smooth(clamp((camera-3.46)/.38));
+  const leaveRehearsal = smooth(clamp((camera-4.12)/.36));
   portraitHall.hidden = !portraitLayout.matches || enterMirror === 1;
   portraitMirror.hidden = !portraitLayout.matches || enterMirror === 0 || enterSky === 1;
   if (!portraitHall.hidden) {
@@ -369,10 +371,19 @@ function paint(now) {
     portraitSky.style.opacity = enterSky;
     portraitSky.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterSky)+.17*enterArchive)+')';
   }
-  portraitArchive.hidden = !portraitLayout.matches || enterArchive === 0 || leaveArchive === 1;
+  portraitArchive.hidden = !portraitLayout.matches || enterArchive === 0 || throughArch === 1;
   if (!portraitArchive.hidden) {
-    portraitArchive.style.opacity = enterArchive*(1-leaveArchive);
-    portraitArchive.firstElementChild.style.transform = 'scale('+(1+.06*(1-enterArchive)+.04*leaveArchive)+')';
+    portraitArchive.style.opacity = enterArchive;
+    portraitArchive.firstElementChild.style.transform = 'scale('+(1+.06*(1-enterArchive)+5.6*throughArch*throughArch)+')';
+  }
+  portraitRehearsal.hidden = !portraitLayout.matches || throughArch === 0 || leaveRehearsal === 1;
+  if (!portraitRehearsal.hidden) {
+    // The opening starts at the lit doorway on the right of the wardrobe.
+    const rim = 1-throughArch;
+    portraitRehearsal.style.clipPath = throughArch === 1 ? 'none' :
+      'inset('+28*rim+'% 0 '+42*rim+'% '+89*rim+'% round '+8*rim+'% '+8*rim+'% 0 0)';
+    portraitRehearsal.style.opacity = smooth(clamp(throughArch/.22))*(1-leaveRehearsal);
+    portraitRehearsal.firstElementChild.style.transform = 'scale('+(1+.1*rim+.04*leaveRehearsal)+')';
   }
   scenes.forEach((scene,index)=>{
     const visible=index===from || index===from+1;
@@ -383,7 +394,7 @@ function paint(now) {
     }
     scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible && weight>0 ? 'visible' : 'hidden';
-    const active=visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index<4 && portraitLayout.matches && camera<3.48) && !reduced.matches && !document.hidden;
+    const active=visible && index===Math.round(camera) && (t<.17 || t>.83) && !(index<5 && portraitLayout.matches && camera<4.48) && !reduced.matches && !document.hidden;
     if(scene.video && scene.active!==active){
       scene.active=active;
       if(active) {

@@ -187,3 +187,23 @@ main {overflow-x:clip}
   }
   @keyframes dress-sway {from{transform:rotate(-.55deg)}to{transform:rotate(.65deg)}}
 }
+
+@media(max-width:650px) and (orientation:portrait){
+  .portrait-archive .portrait-painting {transform-origin:100% 43%}
+  .portrait-rehearsal .portrait-painting {background-image:url("assets/theatre/rehearsal-portrait.webp")}
+}
+@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
+  #about + .chapter-window {height:170svh}
+  .portrait-rehearsal .portrait-painting::before,.portrait-rehearsal .portrait-painting::after {
+    content:"";position:absolute;inset:0;background:inherit;
+    transform-origin:13% 19%;
+    clip-path:polygon(8% 17%,20% 20%,19% 31%,16% 42%,13% 45%,16% 55%,20% 59.6%,14% 60.5%,4% 60.6%,6% 52%,7% 44%,5.8% 39%);
+    animation:linen-breeze 5.2s ease-in-out infinite alternate;
+  }
+  .portrait-rehearsal .portrait-painting::after {
+    transform-origin:38% 24%;
+    clip-path:polygon(33% 23%,43% 25%,44.5% 44%,43% 46%,39% 48%,34% 50%,36% 43%,34% 37%);
+    animation-duration:6.7s;animation-delay:-2.3s;
+  }
+  @keyframes linen-breeze {from{transform:skewX(-.35deg)}to{transform:skewX(.52deg)}}
+}
