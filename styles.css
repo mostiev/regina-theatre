@@ -104,16 +104,16 @@ main {overflow-x:clip}
   .stage-foot {bottom:clamp(.8rem,3svh,1.8rem);left:6vw;right:6vw}
   .stage-foot a,footer a {padding-block:.8rem}
   .block {width:88%;padding:2.3rem 5vw;text-shadow:0 1px 2px #16100e,0 0 5px #16100e,0 2px 12px #16100edd}
-  .block::before {inset:.2rem -2% .2rem -3%;background:radial-gradient(ellipse closest-side,#0d161948 0%,#0d161938 55%,#0d161919 80%,transparent 100%)}
+  .block::before {inset:.2rem -2% .2rem -3%;background:radial-gradient(ellipse closest-side,#0d161963 0%,#0d16194d 55%,#0d161922 80%,transparent 100%)}
   .biography::before {content:none}
   .biography h2 {position:relative;width:fit-content}
-  .biography h2::before {content:"";position:absolute;inset:-.4em -.6em;z-index:-1;background:radial-gradient(ellipse closest-side,#0d161948,transparent)}
+  .biography h2::before {content:"";position:absolute;inset:-.4em -.6em;z-index:-1;background:radial-gradient(ellipse closest-side,#0d161963,transparent)}
   .block h2 {font-size:clamp(2.25rem,9.6vw,3.5rem);text-wrap:balance}
   .block.biography {width:94%}
   .biography-layout {display:flex;flex-direction:column;gap:1.6rem;margin-top:1.25rem}
   .biography-portrait {position:static;width:min(78%,19rem)}
   .biography-story {font-size:1.06rem;line-height:1.65}
-  .biography-story::before {inset:-1rem -1.25rem;background:linear-gradient(90deg,transparent,#1215187a 7%,#1215187a 90%,transparent);mask-image:linear-gradient(transparent,#000 1.25rem,#000 calc(100% - 1.25rem),transparent)}
+  .biography-story::before {inset:-1rem -1.25rem;background:linear-gradient(90deg,transparent,#12151888 7%,#12151888 90%,transparent);mask-image:linear-gradient(transparent,#000 1.25rem,#000 calc(100% - 1.25rem),transparent)}
   .menu-list a {min-height:44px}
   footer {padding-inline:6vw}
 }
