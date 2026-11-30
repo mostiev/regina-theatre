@@ -416,12 +416,23 @@ document.addEventListener('click', event => {
   const secondsPerRoom = portraitLayout.matches ? 1 : 1.45;
   flight = {start, end, cameraStart:camera ?? start, elapsed:0,
     duration:Math.min(8200,Math.max(450,Math.abs(end-start)*secondsPerRoom*1000)), destination, hash:link.hash};
+  const landing=Math.max(0,Math.min(stops.length-1,Math.round(end)));
+  if (portraitLayout.matches) preparePortrait(landing,'low');
+  else loadPainting(scenes[landing],'low');
   theatreFilm.beginFlight(flight);
   schedule();
 });
 for (const link of document.querySelectorAll('nav a[href="#events"]')) {
   for (const type of ['pointerenter','focus']) link.addEventListener(type,theatreFilm.prepareFlight,{passive:true});
 }
+// Read just the Afisha movie's metadata during an idle visit to the hall.
+addEventListener('load',() => {
+  const warmFlight=() => {
+    if (scrollY<2 && !document.hidden && !navigator.connection?.saveData) theatreFilm.prepareFlight();
+  };
+  if (window.requestIdleCallback) requestIdleCallback(warmFlight,{timeout:1800});
+  else setTimeout(warmFlight,900);
+},{once:true});
 for (const type of ['wheel','touchstart','pointerdown','popstate']) {
   addEventListener(type,interruptFlight,{passive:true});
 }

@@ -93,9 +93,10 @@ function createTheatreFilm() {
     return Math.max(0,Math.min(7,s.sign>0 ? travelled : 7-travelled));
   }
   function place(s,time,now) {
-    if (s.video.seeking || now-s.lastSeek<70) return;
+    if (s.video.seeking || now-s.lastSeek<70) return false;
     s.video.currentTime=Math.max(0,Math.min(s.video.duration-1/60,time));
     s.lastSeek=now;s.seeks++;
+    return true;
   }
   function fallbackFrame(index,fraction) {
     if (portraitLayout.matches) return false;
@@ -139,7 +140,7 @@ function createTheatreFilm() {
     const goal=(direction>0?view:7-view)*span;
     const error=goal-v.currentTime;
     const firstAlignment=next.align;
-    next.align=false;
+    if (!v.seeking && Math.abs(error)<=.05) next.align=false;
     // Follow distance rather than instantaneous wheel velocity. Trackpads send
     // bursts separated by quiet frames, even in a single continuous gesture.
     if (view!==0) next.priming=false;
@@ -147,7 +148,7 @@ function createTheatreFilm() {
     const catchUp=error>.025;
     if ((firstAlignment && Math.abs(error)>.05) || Math.abs(error)>span*.65) {
       v.pause();
-      place(next,goal,now);
+      if (place(next,goal,now)) next.align=false;
     } else if (needsGesture) {
       // Low Power Mode can require a tap for play(). A paused movie can still
       // present the requested original shot while waiting for that gesture.
@@ -156,11 +157,12 @@ function createTheatreFilm() {
       if (!catchUp) {
         // Coast through the quiet spaces between trackpad packets. Brake
         // gently before pausing, so a slow gesture still advances frame by frame.
-        if (moving && !v.paused && error<-.04 && v.playbackRate>.65 && now-next.lastTune>=360) {
-          v.playbackRate=.65;
+        const brake=error<-.10 ? .30 : .55;
+        if (moving && !v.paused && error<-.035 && v.playbackRate>brake && now-next.lastTune>=250) {
+          v.playbackRate=brake;
           next.lastTune=now;
         }
-        if (!next.priming && !v.paused && (error<-.16 || !moving)) v.pause();
+        if (!next.priming && !v.paused && (error<-.23 || !moving)) v.pause();
         if (!moving && v.paused && Math.abs(error)>.045) place(next,goal,now);
       } else {
         // Give WebKit time to present consecutive frames at the same speed.
@@ -172,8 +174,9 @@ function createTheatreFilm() {
         else if (error>.56 && rate<=1) rate=1.5;
         else if (error<.29 && rate>1) rate=1;
         else if (v.paused && error<.075) rate=.65;
-        else if (error>.19 && rate<1) rate=1;
-        if (rate!==v.playbackRate && now-next.lastTune>=700) {
+        else if (error>.13 && rate<1) rate=1;
+        else if (error>.045 && rate<.65) rate=.65;
+        if (rate!==v.playbackRate && now-next.lastTune>=500) {
           try {v.playbackRate=rate;} catch {v.playbackRate=1;}
           next.lastTune=now;
         }
@@ -217,7 +220,7 @@ function createTheatreFilm() {
     }
     if (file!==flightFile) {
       flightFile=file;
-      flightVideo.src=file+'?v=cinema3';
+      flightVideo.src=file+'?v=cinema4';
     }
   }
   function endFlight() {
@@ -227,9 +230,22 @@ function createTheatreFilm() {
   function beginFlight(next) {
     endFlight();
     if (reduced.matches || next.hash!=='#events' || next.start>.015) return;
-    prepareFlight();active?.video.pause();route=next;next.duration=8000;
-    flightWait=performance.now();
-    flightVideo.currentTime=0;flightVideo.hidden=false;flightVideo.style.opacity='0';
+    prepareFlight();
+    active?.video.pause();
+    // A click during the initial request gives the chosen route the connection.
+    if (active && !front && active.video.readyState<2) {
+      const unused=active;
+      tracks.delete(unused.sign);
+      active=null;
+      unused.video.removeAttribute('src');
+      unused.video.load();
+      unused.video.remove();
+    }
+    route=next;next.duration=8000;
+    next.movieStart=flightWait=performance.now();
+    flightVideo.preload='auto';
+    if (flightVideo.currentTime>0) flightVideo.currentTime=0;
+    flightVideo.hidden=false;flightVideo.style.opacity='0';
     const video=flightVideo;
     video.play().then(()=>{if(route===next) schedule();}).catch(()=>{if(route===next) endFlight();});
   }
@@ -237,29 +253,32 @@ function createTheatreFilm() {
     if (next!==route) return fallback;
     const now=performance.now();
     if (flightVideo.ended) return next.duration;
-    if (flightVideo.paused || flightVideo.seeking || flightVideo.readyState<2) {
-      flightPlaying=false;
-      return fallback;
-    }
     const time=flightVideo.currentTime*1000;
-    if (!flightPlaying && time<fallback-250) {
+    const usable=flightVideo.readyState>=2 && !flightVideo.paused && !flightVideo.seeking;
+    // The auditorium stays alive while a cold connection delivers the first
+    // frames. Let the film run from frame zero, including its gradual opening.
+    if (!next.movieBegan && (!usable || time<25)) {
+      if (now-next.movieStart<1600) return 0;
       flightPlaying=false;
-      if (now-flightWait>250 && !flightVideo.ended) {
-        flightVideo.currentTime=Math.min(flightVideo.duration,fallback/1000);
-        flightWait=now;
-      }
       return fallback;
     }
-    if (next.lastMovie===time && now-flightWait>180) {
+    next.movieBegan=true;
+    if (time!==next.lastMovie) {next.lastMovie=time;flightWait=now;}
+    if (!usable || now-flightWait>220 || time<next.elapsed-220) {
       flightPlaying=false;
+      // The ordinary camera can finish the same route. Repeatedly seeking a
+      // still-buffering film makes WebKit discard the samples it just loaded.
       return fallback;
     }
     flightPlaying=true;
-    if (time!==next.lastMovie) {next.lastMovie=time;flightWait=now;}
     return Math.min(next.duration,Math.max(next.elapsed,time));
   }
   function render(index,fraction,paintingReady) {
     if (reduced.matches) {layer.style.opacity='0';return false;}
+    if (route && !route.movieBegan && route.elapsed===0) {
+      layer.style.opacity='0';
+      return false;
+    }
     if (route && flightPlaying && flightVideo.readyState>=2) {
       if (active && !active.video.paused) active.video.pause();
       flightVideo.style.opacity='1';
@@ -295,6 +314,13 @@ function createTheatreFilm() {
   }
   function suspend() {
     endFlight();
+    if (flightVideo) {
+      flightVideo.removeAttribute('src');
+      flightVideo.load();
+      flightVideo.remove();
+      flightVideo=null;
+      flightFile='';
+    }
     for (const {video} of tracks.values()) {
       video.pause();video.removeAttribute('src');video.load();video.remove();
     }
