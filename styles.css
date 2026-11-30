@@ -130,8 +130,7 @@ main {overflow-x:clip}
   .portrait-room:not([hidden]) {display:grid;place-items:center;position:absolute;inset:0;overflow:hidden}
   .portrait-painting {position:relative;flex:none;width:100%;height:max(100%,216.67vw);background:url("assets/theatre/auditorium-portrait.webp") center/100% 100%;grid-area:1/1}
   .portrait-room {grid-template:100% / 100%}
-  .portrait-room:not([hidden]) ~ .shade {background:transparent}
-  .portrait-room::after {content:"";position:absolute;inset:0;background:linear-gradient(180deg,#10131599,transparent 10%,transparent 60%,#100c1680 91%,#100c16aa)}
+  .film-world .shade {background:linear-gradient(180deg,#10131599,transparent 10%,transparent 60%,#100c1680 91%,#100c16aa)}
   .titles:has(.title:first-child.current) {top:62%;left:6vw;max-width:88vw;text-shadow:0 1px 5px #171214,0 1px 16px #100910}
   .titles .title:first-child .joy-line {display:block;white-space:nowrap}
   .titles .title:first-child h1 {max-width:10ch;font-size:clamp(2.4rem,9.6vw,4rem)}
@@ -422,7 +421,10 @@ html:has(.reel-player[open]) {overflow:hidden}
 
 @media (max-width:650px) and (orientation:portrait) and (max-aspect-ratio:6/13) {
   .theatre-film > video {object-fit:contain}
-  .theatre-film {background:linear-gradient(#241e23,#382922)}
+  /* Align the live painting and the film on a tall screen, including the margins. */
+  .portrait-room .portrait-painting {height:216.666667vw}
+  .portrait-base .portrait-backdrop {background-size:100% 216.666667vw}
+  .film-world.portrait-base,.theatre-film {background:linear-gradient(#241e23,#382922)}
 }
 
 /* Give a cold Afisha click a quiet loading cue in the link itself. */

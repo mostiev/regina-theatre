@@ -176,7 +176,7 @@ function measure() {
     const y = document.querySelector(stop[2]).offsetTop-height*.25;
     positions.push(Math.max(positions.at(-1)+1, Math.min(bottom,y)));
   }
-  paintingHeightRatio = Math.max(1, world.clientWidth*2.1667/world.clientHeight);
+  paintingHeightRatio = world.clientWidth*(13/6)/world.clientHeight;
   if (!portraitLayout.matches) {
     const width = world.clientWidth, height = world.clientHeight;
     for (const [index,scene] of scenes.entries()) {
@@ -325,6 +325,7 @@ function hideRoom(room, hidden) {
 
 // Keep the painted doorway in place until the next room can actually be drawn.
 let portraitPosition, lastPortrait, portraitPair = -1, portraitCovered=false;
+let portraitRetireTimer=0;
 function portraitView(target, elapsed) {
   if (portraitPosition === undefined || reduced.matches) portraitPosition = target;
   const distance = target - portraitPosition;
@@ -614,9 +615,12 @@ function paint(now) {
   const nearest=Math.round(view);
   if (theatreFilm.render(from,fraction,preparedPortraits.get(nearest)?.ready)) {
     if (!portraitCovered) {
-      for (const scene of portraitFilms) if (scene.active) updateAmbient(scene,false);
-      paintCurtain(false,0);
       portraitCovered=true;
+      portraitRetireTimer=setTimeout(()=>{
+        for (const scene of portraitFilms) if (scene.active) updateAmbient(scene,false);
+        portraitRetireTimer=0;
+      },160);
+      paintCurtain(false,0);
     }
     // Keep the landing painting ready behind the travelling shot.
     preparePortrait(nearest);
@@ -624,9 +628,11 @@ function paint(now) {
     if (moving) schedule();
     return;
   }
+  if (portraitRetireTimer) {clearTimeout(portraitRetireTimer);portraitRetireTimer=0;}
   portraitCovered=false;
   if (nearest===0) prepareTicket(true);
-  paintCurtain(!reduced.matches && from===0,view);
+  const liveRoom=theatreFilm.ready() && !flight;
+  paintCurtain(!liveRoom && !reduced.matches && from===0,view);
   if (portraitPair!==from) {
     portraitRooms.forEach((room,i) => room.classList.toggle('nearby',i===from || i===from+1));
     portraitPair=from;
@@ -645,7 +651,7 @@ function paint(now) {
     warmPortraits(nearest);
     if (fraction<.5) preparePortrait(nearest-1);
   }
-  paintPortraitRooms(view);
+  paintPortraitRooms(liveRoom ? nearest : view);
   paintLabels(view,fraction);
   if(camera!==target) schedule();
 }
@@ -668,6 +674,7 @@ function paintLabels(view,fraction) {
 addEventListener('scroll',schedule,{passive:true});
 portraitLayout.addEventListener('change',() => {
   manualSample=undefined;
+  if (portraitRetireTimer) {clearTimeout(portraitRetireTimer);portraitRetireTimer=0;}
   portraitCovered=false;
   desktopCamera.reset();
   if (portraitLayout.matches) {

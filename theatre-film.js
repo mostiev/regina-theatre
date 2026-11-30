@@ -13,6 +13,7 @@ function createTheatreFilm() {
   let desired=0,previous=0,turningPoint=0,lastInput=-Infinity,direction=1;
   let active=null,front=null,fallback=null,failed=false,needsGesture=false;
   const tracks=new Map();
+  let livingRoom=-1;
   let flightVideo,flightFile='',route=null,flightPlaying=false,flightWait=0;
   const codecChecks=new Map();
   function codecFor(portrait) {
@@ -135,6 +136,25 @@ function createTheatreFilm() {
     if (v.readyState>=2 && !v.seeking && Math.abs(v.currentTime-fraction*141/24)>1/48) v.currentTime=fraction*141/24;
     return v.readyState>=2;
   }
+  // Ease the first and last part of each shot without retiming the doorway.
+  // The curve meets the middle of the take at the same position and velocity.
+  function manualShot(fraction) {
+    const edge=.18;
+    const distance=Math.min(fraction,1-fraction);
+    if (distance>=edge) return fraction;
+    const t=distance/edge;
+    const eased=distance*t*(2-t);
+    return fraction<.5 ? eased : 1-eased;
+  }
+  function tuneRate(s,target,now) {
+    if (now-s.lastTune<180) return;
+    const current=s.video.playbackRate;
+    const step=target>2 ? .5 : .24;
+    const rate=current+Math.max(-step,Math.min(step,target-current));
+    if (Math.abs(rate-current)<.01) return;
+    try {s.video.playbackRate=rate;} catch {s.video.playbackRate=1;}
+    s.lastTune=now;
+  }
   function follow(view,now) {
     const delta=view-previous;
     if (Math.abs(delta)>.000015) {
@@ -192,10 +212,7 @@ function createTheatreFilm() {
         // Coast through the quiet spaces between trackpad packets. Brake
         // gently before pausing, so a slow gesture still advances frame by frame.
         const brake=error<-.10 ? .30 : .55;
-        if (moving && !v.paused && error<-.035 && v.playbackRate>brake && now-next.lastTune>=250) {
-          v.playbackRate=brake;
-          next.lastTune=now;
-        }
+        if (moving && !v.paused && error<-.035 && v.playbackRate>brake) tuneRate(next,brake,now);
         if (!next.priming && !v.paused && (error<-.23 || !moving)) v.pause();
         if (!moving && v.paused && Math.abs(error)>.045) place(next,goal,now);
       } else {
@@ -205,15 +222,12 @@ function createTheatreFilm() {
         if (!moving) rate=1;
         else if (error>1.5) rate=3;
         else if (error>.86) rate=2;
-        else if (error>.56 && rate<=1) rate=1.5;
+        else if (error>.56 && rate<1.5) rate=1.5;
         else if (error<.29 && rate>1) rate=1;
         else if (v.paused && error<.075) rate=.65;
         else if (error>.13 && rate<1) rate=1;
         else if (error>.045 && rate<.65) rate=.65;
-        if (rate!==v.playbackRate && now-next.lastTune>=500) {
-          try {v.playbackRate=rate;} catch {v.playbackRate=1;}
-          next.lastTune=now;
-        }
+        tuneRate(next,rate,now);
         startPlayback(next);
       }
     }
@@ -270,6 +284,7 @@ function createTheatreFilm() {
   }
   function beginFlight(next) {
     endFlight();
+    livingRoom=-1;
     if (reduced.matches || next.hash!=='#events' || next.start>.015) return;
     prepareFlight();
     active?.video.pause();
@@ -338,20 +353,32 @@ function createTheatreFilm() {
     // If the dedicated flight buffers, expose the normal camera underneath.
     if (route && flightVideo.style.opacity!=='0') flightVideo.style.opacity='0';
     const now=performance.now();
-    follow(index+fraction,now);
+    const view=index+fraction;
+    const target=flight ? view : index+manualShot(fraction);
+    follow(target,now);
     if (!failed && front && fallback?.on) {
       fallback.on=false;
       fallback.v.hidden=true;
     }
     const available=failed || (fallback?.on && !front) ? fallbackFrame(index,fraction) : Boolean(front);
     const atRoom=Math.min(fraction,1-fraction)<.09;
-    const view=index+fraction;
     const presented=front && roomAt(front,front.frameTime??front.video.currentTime);
-    const arrived=failed || !front || Math.abs(presented-view)<.045;
+    const arrived=failed || !front || Math.abs(presented-target)<.045;
     const landing=atRoom && arrived && (now-lastInput>=200 || view===0 || view===moves.length);
-    const opacity=available && (!landing || !paintingReady) ? '1' : '0';
+    // Use the living painting at both ends even while the reader is scrolling.
+    // Fade only where the *presented* movie frame still matches that painting.
+    const room=Math.round(view);
+    const distance=Math.abs(view-room);
+    const nearPainting=!flight && !failed && front && distance<.12;
+    const shotDistance=front ? Math.abs(presented-room) : Infinity;
+    // Keep a little hysteresis around the handover: one compositor fade per
+    // doorway, including when a trackpad changes direction near its threshold.
+    if (!nearPainting || !paintingReady || distance>.095 || shotDistance>.064) livingRoom=-1;
+    else if (distance<.075 && shotDistance<.045) livingRoom=room;
+    const showRoom=livingRoom===room || landing;
+    const opacity=available && (!showRoom || !paintingReady) ? '1' : '0';
     if (layer.style.opacity!==opacity) layer.style.opacity=opacity;
-    return available && !landing;
+    return available && !showRoom && !(nearPainting && !paintingReady);
   }
   function sample() {
     if (route && flightPlaying) return {room:Math.floor(desired),pose:0,mode:'afisha'};
@@ -378,7 +405,7 @@ function createTheatreFilm() {
     for (const {video} of tracks.values()) {
       video.pause();video.removeAttribute('src');video.load();video.remove();
     }
-    tracks.clear();active=front=null;
+    tracks.clear();active=front=null;livingRoom=-1;
     if (fallback) {fallback.v.removeAttribute('src');fallback.v.load();fallback.v.remove();fallback=null;}
     desired=previous=turningPoint=0;lastInput=-Infinity;direction=1;failed=needsGesture=false;layer.style.opacity='0';
   }
