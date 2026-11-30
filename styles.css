@@ -67,8 +67,6 @@ footer {color:var(--paper);background:linear-gradient(transparent,#101b1ce8);tex
 @media(prefers-reduced-motion:reduce){.travel-frame{display:none}}
 .ambient-film {position:absolute;object-fit:fill;pointer-events:none;opacity:0}
 .ambient-film.ready {opacity:1}
-.travel-frame .strip-frame {position:absolute;inset:0}
-.travel-frame .strip-frame[hidden] {display:none}
 .film-world .scene img {object-position:65% center}
 @media(prefers-reduced-motion:reduce){.ambient-film{display:none}}
 
@@ -320,7 +318,7 @@ html:has(.reel-player[open]) {overflow:hidden}
     background:linear-gradient(90deg,#07131891,transparent 49%),
                linear-gradient(0deg,#09171c70,transparent 16%);
   }
-  .travel-frame:not(:has(.strip-frame)) {filter:saturate(1.13)}
+
 }
 
 /* Both layouts play their own painted films inside the original scenery. */
@@ -329,7 +327,6 @@ html:has(.reel-player[open]) {overflow:hidden}
 .film-world .portrait-painting .hanging-moon {display:none}
 
 .theatre-ticket {position:absolute;z-index:2;pointer-events:none}
-.theatre-ticket.wide img:last-child {filter:none}
 .theatre-ticket.tall {left:40%;top:63%;width:60%;height:20%}
 .film-world .theatre-ticket img {position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
 .theatre-ticket img:last-child {
@@ -352,6 +349,31 @@ html:has(.reel-player[open]) {overflow:hidden}
   }
 }
 
+.afisha-flight {
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center;
+  opacity:0;pointer-events:none;
+}
+@media(max-width:650px) and (orientation:portrait),(prefers-reduced-motion:reduce) {
+  .afisha-flight {display:none}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .leaving-hall .scene.first {animation:leave-hall .65s ease-out both}
+  @keyframes leave-hall {from{scale:1}to{scale:1.022}}
+}
+@media (min-width:651px) and (prefers-reduced-motion:no-preference) {
+  .scene.first.prepared {transform:translateZ(0)}
+}
+
+.manual-film {
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center;
+  opacity:0;pointer-events:none;visibility:hidden;
+}
+.manual-film.onstage {visibility:visible;transform:translateZ(0)}
+@media(max-width:650px) and (orientation:portrait),(prefers-reduced-motion:reduce) {
+  .manual-film {display:none}
+}
+
+.film-world .scene.prepared {will-change:transform,opacity}
 
 /* The aperture follows the painted proscenium. Only the two banks of sky move. */
 .entrance-clouds {
@@ -381,56 +403,40 @@ html:has(.reel-player[open]) {overflow:hidden}
 }
 @media(prefers-reduced-motion:reduce){.entrance-clouds{display:none}}
 
-.ensemble-source {position:absolute;top:0;left:0;pointer-events:none}
-.ensemble-crop {position:absolute;top:0;left:0;transform-origin:0 0}
+/* The film sets the viewpoint; these feathered pieces of that exact frame
+   move on their own clock, including when the trackpad is still. */
+.motion-aperture,.motion-patch {position:absolute;pointer-events:none}
+.motion-aperture {overflow:hidden}
+.motion-patch {overflow:hidden;mask-image:radial-gradient(ellipse closest-side,#000 48%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse closest-side,#000 48%,transparent 100%)}
+.motion-patch canvas {display:block;width:100%;height:100%;transform-origin:50% 10%}
+.motion-patch[data-kind=cloud] canvas {animation:passage-cloud 5.6s ease-in-out -2s infinite alternate}
+.motion-patch:is([data-kind=linen],[data-kind=velvet]) canvas {animation:passage-fabric 3.7s ease-in-out -1.2s infinite alternate}
+.motion-patch:is([data-kind=gown],[data-kind=puppet]) canvas {animation:passage-swing 2.9s ease-in-out -1.7s infinite alternate}
+.motion-patch[data-kind=leaves] canvas {animation:passage-leaves 3.2s ease-in-out -1s infinite alternate}
+.motion-patch[data-kind=lamp] canvas {animation:passage-lamps 3.4s ease-in-out -.8s infinite}
+.motion-patch[data-kind=sun] canvas {animation:passage-light 4.8s ease-in-out -1.9s infinite alternate}
+@keyframes passage-cloud {from{transform:translateX(-2.8%)}to{transform:translateX(2.8%)}}
+@keyframes passage-fabric {from{transform:skewX(-1.35deg) translateX(-.5%)}to{transform:skewX(1.35deg) translateX(.5%)}}
+@keyframes passage-swing {from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
+@keyframes passage-leaves {from{transform:rotate(-1.3deg) skewX(-.7deg)}to{transform:rotate(1.3deg) skewX(.7deg)}}
+@keyframes passage-lamps {0%,100%{filter:brightness(.94)}32%{filter:brightness(1.16)}44%{filter:brightness(.99)}55%{filter:brightness(1.10)}}
+@keyframes passage-light {from{filter:brightness(.94)}to{filter:brightness(1.13)}}
 
-@media (min-width:651px), (orientation:landscape) {
-  .film-world .scene {display:contents;opacity:1;visibility:hidden}
-  .film-world .first {visibility:visible}
-  .scene > img,.scene > picture > img,.scene > .ambient-film,
-  .scene > .entrance-clouds,.scene > .theatre-ticket {transform-origin:0 0}
-  .theatre-ticket.wide {z-index:auto}
-  .film-world .shade {z-index:4}
-}
-.ensemble-window {position:absolute;overflow:hidden;visibility:hidden;transform-origin:0 0;pointer-events:none}
-.ensemble-window video {position:absolute;max-width:none;max-height:none;object-fit:fill}
-@media (min-width:651px), (orientation:landscape) {
-  .titles {display:grid}
-  .titles .title {display:block;grid-area:1/1;align-self:center;will-change:opacity}
-  .titles .title:not(.current) {opacity:0!important;pointer-events:none}
-}
-@media (min-width:651px), (orientation:landscape) {
-  .film-world .scene > img,.film-world .scene > picture > img {object-fit:fill}
-}
-
-.theatre-film {position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none;opacity:0;will-change:opacity;transition:opacity .14s linear}
-.theatre-film > video {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center}
-.theatre-film > [hidden] {display:none}
-@media (max-width:650px) and (orientation:portrait) {
-  .theatre-film > video {object-position:center}
-  .film-world .shade {z-index:4}
-}
-@media (prefers-reduced-motion:reduce) {
-  .theatre-film {display:none}
-}
-
-/* Cache the text and its soft shadows independently from the moving picture. */
+/* Leave enough scroll distance to traverse each doorway in either direction. */
 @media (prefers-reduced-motion:no-preference) {
-  .film-world,.film-world .shade,.stage,.stage-foot,.block,.biography-portrait,footer {transform:translateZ(0)}
-  .film-world,.theatre-film {contain:strict}
+  .journey {min-height:460svh}
+  .chapter-window {min-height:150svh}
+  .journey + #about,#events + #shop {margin-top:150svh}
 }
 
-@media (max-width:650px) and (orientation:portrait) and (max-aspect-ratio:6/13) {
-  .theatre-film > video {object-fit:contain}
-  .theatre-film {background:linear-gradient(#241e23,#382922)}
-}
-
-/* Give a cold Afisha click a quiet loading cue in the link itself. */
+/* Keep a little movement in the velvet even when it fills the whole opening. */
 @media (prefers-reduced-motion:no-preference) {
-  a[href="#events"][aria-busy="true"] {position:relative}
-  a[href="#events"][aria-busy="true"]::after {
-    content:"";position:absolute;inset:auto 0 -.22em;height:1px;background:currentColor;
-    transform-origin:left;animation:afisha-loading 1s ease-in-out infinite alternate;
+  .portrait-curtain:not([hidden]) {
+    transform-origin:50% 0;
+    animation:curtain-folds 3.8s ease-in-out infinite alternate;
   }
-  @keyframes afisha-loading {from{transform:scaleX(.18)}to{transform:scaleX(1)}}
+  @keyframes curtain-folds {
+    from {transform:scaleX(1.018) skewX(-.32deg);filter:brightness(.98)}
+    to {transform:scaleX(1.018) skewX(.32deg);filter:brightness(1.025)}
+  }
 }

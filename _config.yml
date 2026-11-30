@@ -1,5 +1,4 @@
-# Source frames for previous camera experiments stay in Git. The live player
-# streams the finished films, so Pages does not need the old JPEG atlas.
+# The live passages use the HD individual shots and the original portrait sets.
 exclude:
   - assets/theatre/travel/archive-to-rehearsal
   - assets/theatre/travel/foyer-to-workshop
@@ -8,3 +7,5 @@ exclude:
   - assets/theatre/travel/rehearsal-to-foyer
   - assets/theatre/travel/sky-to-archive
   - assets/theatre/travel/workshop-to-garden
+  - assets/theatre/journey
+  - assets/theatre/afisha-stream
