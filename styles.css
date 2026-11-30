@@ -329,6 +329,7 @@ html:has(.reel-player[open]) {overflow:hidden}
 .film-world .portrait-painting .hanging-moon {display:none}
 
 .theatre-ticket {position:absolute;z-index:2;pointer-events:none}
+.theatre-ticket.wide img:last-child {filter:none}
 .theatre-ticket.tall {left:40%;top:63%;width:60%;height:20%}
 .film-world .theatre-ticket img {position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
 .theatre-ticket img:last-child {
@@ -351,7 +352,6 @@ html:has(.reel-player[open]) {overflow:hidden}
   }
 }
 
-.film-world .scene.prepared {will-change:transform}
 
 /* The aperture follows the painted proscenium. Only the two banks of sky move. */
 .entrance-clouds {
@@ -385,6 +385,29 @@ html:has(.reel-player[open]) {overflow:hidden}
 .portal-plate.velvet {left:-10%;width:120%}
 .portal-plate[hidden] {display:none}
 @media (min-width:651px), (orientation:landscape) {
-  .scene.prepared > img,.scene.prepared > picture > img {transform:translateZ(0)}
-  .portal-plate:not([hidden]) {will-change:transform,opacity}
+  .portal-plate:not([hidden]) {will-change:transform}
+}
+
+.ensemble-source {position:absolute;top:0;left:0;pointer-events:none}
+.ensemble-crop {position:absolute;top:0;left:0;transform-origin:0 0}
+
+@media (min-width:651px), (orientation:landscape) {
+  .film-world .scene {display:contents;opacity:1;visibility:hidden}
+  .film-world .first {visibility:visible}
+  .scene > img,.scene > picture > img,.scene > .ambient-film,
+  .scene > .entrance-clouds,.scene > .theatre-ticket,.portal-plate {transform-origin:0 0}
+  .scene.prepared > img,.scene.prepared > picture > img {will-change:transform}
+  .theatre-ticket.wide {z-index:auto}
+  .portal-plate {z-index:3}
+  .film-world .shade {z-index:4}
+}
+.ensemble-window {position:absolute;overflow:hidden;visibility:hidden;transform-origin:0 0;pointer-events:none}
+.ensemble-window video {position:absolute;max-width:none;max-height:none;object-fit:fill}
+@media (min-width:651px), (orientation:landscape) {
+  .titles {display:grid}
+  .titles .title {display:block;grid-area:1/1;align-self:center;will-change:opacity}
+  .titles .title:not(.current) {opacity:0!important;pointer-events:none}
+}
+@media (min-width:651px), (orientation:landscape) {
+  .film-world .scene > img,.film-world .scene > picture > img {object-fit:fill}
 }

@@ -178,6 +178,7 @@ function measure() {
   paintingHeightRatio = Math.max(1, world.clientWidth*2.1667/world.clientHeight);
   if (!portraitLayout.matches) {
     const width = world.clientWidth, height = world.clientHeight;
+    desktopCamera.resize(width,height);
     for (const [index,scene] of scenes.entries()) {
       const surface = scene.clouds || scene.video;
       const artWidth = 3840;
@@ -186,15 +187,23 @@ function measure() {
       const x = left*artWidth, y = top*artHeight;
       const w = (right-left)*artWidth, h = (bottom-top)*artHeight;
       const scale = Math.max(width/artWidth,height/artHeight);
+      scene.artLeft=(width-artWidth*scale)*.65;
+      scene.artTop=(height-artHeight*scale)*.5;
+      Object.assign(scene.image.style,{left:scene.artLeft+'px',top:scene.artTop+'px',
+        width:artWidth*scale+'px',height:artHeight*scale+'px'});
       // Match the still image's object-fit: cover and 65% horizontal position.
-      surface.style.left = ((width-artWidth*scale)*.65+x*scale)+'px';
-      surface.style.top = ((height-artHeight*scale)*.5+y*scale)+'px';
+      scene.detailLeft=(width-artWidth*scale)*.65+x*scale;
+      surface.style.left=scene.detailLeft+'px';
+      scene.detailTop=(height-artHeight*scale)*.5+y*scale;
+      surface.style.top=scene.detailTop+'px';
       surface.style.width = w*scale+'px';
       surface.style.height = h*scale+'px';
       const ticket = index===0 && tickets.get('wide');
       if (ticket) {
-        ticket.style.left = ((width-artWidth*scale)*.65+.63*artWidth*scale)+'px';
-        ticket.style.top = ((height-artHeight*scale)*.5+.65*artHeight*scale)+'px';
+        scene.ticketLeft=(width-artWidth*scale)*.65+.63*artWidth*scale;
+        ticket.style.left=scene.ticketLeft+'px';
+        scene.ticketTop=(height-artHeight*scale)*.5+.65*artHeight*scale;
+        ticket.style.top=scene.ticketTop+'px';
         ticket.style.width = .37*artWidth*scale+'px';
         ticket.style.height = .35*artHeight*scale+'px';
       }
@@ -225,7 +234,7 @@ function prepareTicket(portrait) {
   if (tickets.has(kind) || reduced.matches) return;
   const plate = new Image(), ticket = new Image();
   plate.src = 'assets/theatre/tickets/'+kind+'-velvet.webp?v=float';
-  ticket.src = 'assets/theatre/tickets/'+kind+'-82.webp';
+  ticket.src = 'assets/theatre/tickets/'+(portrait ? 'tall-82' : 'wide-82-shadow')+'.webp';
   const wrap = document.createElement('div');
   wrap.className = 'theatre-ticket '+kind;
   tickets.set(kind,wrap);
@@ -513,13 +522,36 @@ function releaseDistantMedia(room) {
     });
   },350);
 }
+// Trackpads can deliver several pixels at once. Spread each small packet
+// across display refreshes, and finish at its exact position on release.
+let manualSample;
+function desktopPosition(raw,now,direct) {
+  if (!manualSample || direct || Math.abs(raw-manualSample.to)>1) {
+    manualSample={from:raw,to:raw,start:now,duration:1};
+    return raw;
+  }
+  function position() {
+    const t=clamp((now-manualSample.start)/manualSample.duration);
+    if (t===1) return manualSample.to;
+    return manualSample.from+(manualSample.to-manualSample.from)*t*(2-t);
+  }
+  if (raw!==manualSample.to) {
+    const gap=now-manualSample.start;
+    const duration=gap>80 ? 24 : Math.max(16,Math.min(42,gap*1.15));
+    manualSample={from:position(),to:raw,start:now-3,duration};
+  }
+  const view=position();
+  if (view!==raw) schedule();
+  return view;
+}
 function paint(now) {
   frame=0;
   if (document.hidden) return;
+  const navigating=Boolean(flight);
   if (flight) {
     flight.elapsed += Math.max(0,Math.min(40,now-previousTime));
     const progress = clamp(flight.elapsed/flight.duration);
-    const eased = smooth(progress);
+    const eased = smooth(progress)+(portraitLayout.matches ? 0 : .12*progress*(1-progress)**2);
     const position = flight.start+(flight.end-flight.start)*eased;
     labelScroll = routeOffset(position);
     scrollTo(0,labelScroll);
@@ -537,7 +569,7 @@ function paint(now) {
   const raw = Math.min(stops.length-1,routePosition(labelScroll));
   if (!portraitLayout.matches) {
     previousTime=now;
-    camera=raw;
+    camera=desktopPosition(raw,now,navigating || reduced.matches || startingAtEntrance);
     if (camera<1) prepareTicket(false);
     desktopCamera.render(camera);
     paintLabels(camera,camera-Math.floor(camera));
@@ -594,13 +626,15 @@ function paintLabels(view,fraction) {
     activeTitle=title;
     locationLabel.textContent=stops[title][1];
   }
-  titles[title].style.opacity=view<2 ? String(clamp(Math.abs(fraction-.5)/.13)) : '1';
+  const opacity=view<2 ? String(clamp(Math.abs(fraction-.5)/.13)) : '1';
+  if (titles[title].style.opacity!==opacity) titles[title].style.opacity=opacity;
   const scale = Math.max(.015,clamp(labelScroll/introEnd));
   if (scale!==progressScale) { progressBar.style.transform='scaleX('+scale+')'; progressScale=scale; }
 }
 
 addEventListener('scroll',schedule,{passive:true});
 portraitLayout.addEventListener('change',() => {
+  manualSample=undefined;
   if (portraitLayout.matches) {
     for (const scene of scenes) { updateAmbient(scene,false); scene.staged=false; scene.layer.style.visibility='hidden'; }
     desktopCamera.reset();
@@ -616,6 +650,7 @@ portraitLayout.addEventListener('change',() => {
 addEventListener('resize',measure);
 document.addEventListener('visibilitychange',() => {
   if (document.hidden) {
+    desktopCamera.suspend();
     for (const scene of [...scenes,...portraitFilms]) {
       if (scene.active) updateAmbient(scene,false);
     }
