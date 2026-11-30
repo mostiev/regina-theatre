@@ -8,7 +8,7 @@ function createDesktopCamera() {
     image.addEventListener('error',()=>{ready[i]=false;});
   });
 
-  function render(view) {
+  function render(view,destination) {
     const pair=Math.min(scenes.length-2,Math.floor(view));
     const fraction=view-pair;
     const nearest=Math.round(view);
@@ -16,8 +16,10 @@ function createDesktopCamera() {
         fraction>.24 && fraction<.76 && view!==previousView) {
       // Decode the next full-size painting while the opaque doorway is in view.
       const upcoming=view>previousView ? pair+1 : pair;
-      loadPainting(scenes[upcoming],'low');
-      ensemble.prepare(upcoming);
+      if (destination===undefined || upcoming===destination) {
+        loadPainting(scenes[upcoming],'low');
+        ensemble.prepare(upcoming);
+      }
     }
     previousView=view;
     if (theatreFilm.render(pair,fraction,ready[nearest])) {
@@ -89,6 +91,7 @@ function createDesktopEnsemble() {
     const track={name,viewport,crop,video,index:-1,used:false,starting:false,failed:false};
     video.addEventListener('loadeddata',schedule);
     video.addEventListener('playing',schedule);
+    video.addEventListener('pause',()=>{if (track.used && !document.hidden) schedule();});
     video.addEventListener('error',()=>{track.failed=true;schedule();});
     return track;
   });
@@ -136,6 +139,7 @@ function createDesktopEnsemble() {
       const visible=track.used && video.readyState>=2 && !track.failed;
       const visibility=visible ? 'visible' : 'hidden';
       if (viewport.style.visibility!==visibility) viewport.style.visibility=visibility;
+      if (!track.used && !video.paused) video.pause();
       if (track.used && !track.failed && video.paused && !track.starting && video.hasAttribute('src')) {
         track.starting=true;
         video.play().catch(error=>{

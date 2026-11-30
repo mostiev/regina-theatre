@@ -542,27 +542,25 @@ function releaseDistantMedia(room) {
     });
   },350);
 }
-// Trackpads can deliver several pixels at once. Spread each small packet
-// across display refreshes, and finish at its exact position on release.
-let manualSample;
-function desktopPosition(raw,now,direct) {
-  if (!manualSample || direct || Math.abs(raw-manualSample.to)>1) {
-    manualSample={from:raw,to:raw,start:now,duration:1};
-    return raw;
+// A wheel gesture selects a room. The projection runs on the media clock,
+// including the tail of a gesture, while document scrolling stays native.
+let desktopGesture;
+function desktopDestination(raw) {
+  if (!desktopGesture) desktopGesture={raw,extreme:raw,direction:0,room:Math.round(raw)};
+  const gesture=desktopGesture;
+  const delta=raw-gesture.raw;
+  if (!delta) return gesture.room;
+  const direction=Math.sign(delta);
+  if (direction===gesture.direction || !gesture.direction ||
+      Math.abs(raw-gesture.extreme)>.035) {
+    if (direction!==gesture.direction) gesture.extreme=raw;
+    else gesture.extreme=direction>0 ? Math.max(gesture.extreme,raw) : Math.min(gesture.extreme,raw);
+    gesture.direction=direction;
+    const room=direction>0 ? Math.ceil(raw-.16) : Math.floor(raw+.16);
+    gesture.room=Math.max(0,Math.min(stops.length-1,room));
   }
-  function position() {
-    const t=clamp((now-manualSample.start)/manualSample.duration);
-    if (t===1) return manualSample.to;
-    return manualSample.from+(manualSample.to-manualSample.from)*t*(2-t);
-  }
-  if (raw!==manualSample.to) {
-    const gap=now-manualSample.start;
-    const duration=gap>80 ? 24 : Math.max(16,Math.min(42,gap*1.15));
-    manualSample={from:position(),to:raw,start:now-3,duration};
-  }
-  const view=position();
-  if (view!==raw) schedule();
-  return view;
+  gesture.raw=raw;
+  return gesture.room;
 }
 function paint(now) {
   frame=0;
@@ -590,9 +588,15 @@ function paint(now) {
   const raw = Math.min(stops.length-1,routePosition(labelScroll));
   if (!portraitLayout.matches) {
     previousTime=now;
-    camera=desktopPosition(raw,now,navigating || reduced.matches || startingAtEntrance);
+    const manual=!navigating && !reduced.matches && !startingAtEntrance;
+    if (manual) camera=theatreFilm.projectRoom(desktopDestination(raw),camera ?? raw,now);
+    else {
+      desktopGesture=undefined;
+      theatreFilm.endProjection();
+      camera=navigating ? camera : raw;
+    }
     if (camera<1) prepareTicket(false);
-    desktopCamera.render(camera);
+    desktopCamera.render(camera,desktopGesture?.room);
     paintLabels(camera,camera-Math.floor(camera));
     return;
   }
@@ -673,7 +677,7 @@ function paintLabels(view,fraction) {
 
 addEventListener('scroll',schedule,{passive:true});
 portraitLayout.addEventListener('change',() => {
-  manualSample=undefined;
+  desktopGesture=undefined;
   if (portraitRetireTimer) {clearTimeout(portraitRetireTimer);portraitRetireTimer=0;}
   portraitCovered=false;
   desktopCamera.reset();

@@ -46,6 +46,7 @@ function createTheatreFilm() {
       if (s.codec==='-hevc') {
         s.codec='';
         s.frameTime=null;
+        if (projection?.aligned===s) projection.aligned=null;
         video.src=file+'.mp4?v=cinema3';
       } else {
         s.failed=true;
@@ -70,7 +71,6 @@ function createTheatreFilm() {
       }).catch(()=>{clearTimeout(guard);stop();});
     },{once:true});
     video.addEventListener('seeked',()=>{
-      if (!video.requestVideoFrameCallback) s.frameTime=video.currentTime;
       schedule();
     });
     if (video.requestVideoFrameCallback) {
@@ -81,7 +81,7 @@ function createTheatreFilm() {
           s.wake=false;
           schedule();
         }
-        if (s===active && s!==front) schedule();
+        if (s===active && (s!==front || projection)) schedule();
         video.requestVideoFrameCallback(presented);
       };
       video.requestVideoFrameCallback(presented);
@@ -245,6 +245,89 @@ function createTheatreFilm() {
     }
     if (moving || v.seeking || next.wake || catchUp || !v.paused) schedule();
   }
+  // Desktop keeps the chosen take running between wheel packets. Only seek
+  // when changing reels, from the last frame actually shown on screen.
+  let projection=null;
+  function projectRoom(room,view,now) {
+    if (!projection) projection={view,origin:Math.round(view),aligned:null};
+    const p=projection;
+    desired=room;
+    const remaining=room-p.view;
+    if (Math.abs(remaining)<.004) {
+      active?.video.pause();
+      p.view=p.origin=room;
+      if (!active) track(1);
+      if (active && !navigator.connection?.saveData) {
+        const back=tracks.get(-active.sign);
+        if (back && back!==front && Number.isFinite(back.video.duration)) {
+          const time=(back.sign>0 ? room : 7-room)*back.video.duration/7;
+          if (Math.abs(time-back.video.currentTime)>.10) place(back,time,now);
+        }
+      }
+      return room;
+    }
+    const sign=Math.sign(remaining);
+    const next=track(sign);
+    if (next!==active || p.aligned!==next) {
+      if (active!==next) active?.video.pause();
+      active=next;
+      next.priming=false;
+      next.video.preload='auto';
+      p.aligned=null;
+    }
+    const v=next.video;
+    if (next.failed || needsGesture) {
+      failed=true;
+      p.view=p.origin=room;
+      return room;
+    }
+    failed=false;
+    if (!Number.isFinite(v.duration) || v.readyState<1) return p.view;
+    const span=v.duration/7;
+    if (!p.aligned) {
+      const time=(sign>0 ? p.view : 7-p.view)*span;
+      if (v.seeking) return p.view;
+      if (Math.abs(v.currentTime-time)>.045 && !place(next,time,now)) {
+        schedule();
+        return p.view;
+      }
+      p.aligned=next;
+      p.waitFor=time;
+    }
+    if (v.seeking) return p.view;
+    const actual=next.frameTime ?? v.currentTime;
+    if (p.waitFor!==null && Math.abs(actual-p.waitFor)>.12 &&
+        (Math.abs(actual-v.currentTime)>.16 || actual<p.waitFor-.12)) {
+      // A seeked event can precede presentation of that frame in Safari.
+      startPlayback(next);
+      schedule();
+      return p.view;
+    }
+    p.waitFor=null;
+    if (v.readyState>=2 && !navigator.connection?.saveData && !tracks.has(-sign)) track(-sign);
+    const position=roomAt(next,actual);
+    if (sign*(position-p.view)>=0) p.view=sign>0 ? Math.min(room,position) : Math.max(room,position);
+    if (next!==front && v.readyState>=2) {
+      if (front) front.video.style.opacity='0';
+      v.style.opacity='1';
+      front=next;
+    }
+    // A long wheel flick can cross multiple chapters. Change gears only
+    // across whole rooms, never in response to individual wheel packets.
+    const distance=Math.abs(room-p.view);
+    if (distance<.008 || (v.ended && distance<.025)) {
+      v.pause();
+      p.view=p.origin=room;
+      return room;
+    }
+    const rate=distance>1.8 ? 2 : distance<.85 ? 1 : v.playbackRate;
+    if (v.playbackRate!==rate) v.playbackRate=rate;
+    startPlayback(next);
+    // Presented-frame callbacks wake the renderer; older browsers use rAF.
+    if (!v.requestVideoFrameCallback) schedule();
+    return p.view;
+  }
+  function endProjection() {projection=null;}
   function unlock() {
     if (!active || !needsGesture || reduced.matches) return;
     const video=active.video;
@@ -336,6 +419,7 @@ function createTheatreFilm() {
     return Math.min(next.duration,Math.max(next.elapsed,time));
   }
   function render(index,fraction,paintingReady) {
+    if (projection && failed && !flight) {layer.style.opacity='0';return false;}
     if (reduced.matches) {layer.style.opacity='0';return false;}
     if (route && !route.movieBegan && route.elapsed===0) {
       // WebKit may defer the first presentation of a fully transparent video.
@@ -354,22 +438,30 @@ function createTheatreFilm() {
     if (route && flightVideo.style.opacity!=='0') flightVideo.style.opacity='0';
     const now=performance.now();
     const view=index+fraction;
-    const target=flight ? view : index+manualShot(fraction);
-    follow(target,now);
+    const projecting=Boolean(projection) && !flight;
+    if (projecting && view===desired) {
+      // A completed flight can leave a different reel parked underneath.
+      // Always hand an actual stop to its own live painting.
+      if (paintingReady || !front) layer.style.opacity='0';
+      return false;
+    }
+    const target=flight || projecting ? view : index+manualShot(fraction);
+    if (!projecting) follow(target,now);
     if (!failed && front && fallback?.on) {
       fallback.on=false;
       fallback.v.hidden=true;
     }
     const available=failed || (fallback?.on && !front) ? fallbackFrame(index,fraction) : Boolean(front);
-    const atRoom=Math.min(fraction,1-fraction)<.09;
+    const room=Math.round(view);
+    const endpoint=!projecting || room===projection.origin || room===desired;
+    const atRoom=endpoint && Math.min(fraction,1-fraction)<.09;
     const presented=front && roomAt(front,front.frameTime??front.video.currentTime);
     const arrived=failed || !front || Math.abs(presented-target)<.045;
     const landing=atRoom && arrived && (now-lastInput>=200 || view===0 || view===moves.length);
     // Use the living painting at both ends even while the reader is scrolling.
     // Fade only where the *presented* movie frame still matches that painting.
-    const room=Math.round(view);
     const distance=Math.abs(view-room);
-    const nearPainting=!flight && !failed && front && distance<.12;
+    const nearPainting=endpoint && !flight && !failed && front && distance<.12;
     const shotDistance=front ? Math.abs(presented-room) : Infinity;
     // Keep a little hysteresis around the handover: one compositor fade per
     // doorway, including when a trackpad changes direction near its threshold.
@@ -394,6 +486,7 @@ function createTheatreFilm() {
     fallback?.v.pause();
   }
   function suspend() {
+    endProjection();
     endFlight();
     if (flightVideo) {
       flightVideo.removeAttribute('src');
@@ -409,5 +502,5 @@ function createTheatreFilm() {
     if (fallback) {fallback.v.removeAttribute('src');fallback.v.load();fallback.v.remove();fallback=null;}
     desired=previous=turningPoint=0;lastInput=-Infinity;direction=1;failed=needsGesture=false;layer.style.opacity='0';
   }
-  return {render,suspend,pause,prepareFlight,beginFlight,endFlight,elapsed,sample,ready:()=>Boolean(front) && !failed};
+  return {render,projectRoom,endProjection,suspend,pause,prepareFlight,beginFlight,endFlight,elapsed,sample,ready:()=>Boolean(front) && !failed};
 }
