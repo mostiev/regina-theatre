@@ -242,12 +242,25 @@ function createTheatreFilm() {
     const file=portraitLayout.matches ? 'assets/theatre/journey/portrait-afisha.mp4' : 'assets/theatre/travel-hd/afisha.mp4';
     if (!flightVideo) {
       flightVideo=inlineVideo();
+      flightVideo.dataset.afisha='';
       flightVideo.hidden=true;
       layer.append(flightVideo);
+      const player=flightVideo;
+      player.addEventListener('error',()=>{
+        if (player!==flightVideo || !player.hasAttribute('src')) return;
+        if (player.src.includes('.m3u8') && !route?.movieBegan) {
+          flightVideo.src=flightFile+'?v=cinema4';
+          if (route) player.play().catch(error=>{if (error.name==='NotAllowedError') endFlight();});
+        } else if (route) endFlight();
+        schedule();
+      });
     }
     if (file!==flightFile) {
       flightFile=file;
-      flightVideo.src=file+'?v=cinema4';
+      const format=portraitLayout.matches?'portrait':'wide';
+      flightVideo.src=flightVideo.canPlayType('application/vnd.apple.mpegurl')
+        ? 'assets/theatre/afisha-stream/'+format+'/index.m3u8'
+        : file+'?v=cinema4';
     }
   }
   function endFlight() {
@@ -275,7 +288,9 @@ function createTheatreFilm() {
     if (flightVideo.currentTime>0) flightVideo.currentTime=0;
     flightVideo.hidden=false;flightVideo.style.opacity='0';
     const video=flightVideo;
-    video.play().then(()=>{if(route===next) schedule();}).catch(()=>{if(route===next) endFlight();});
+    video.play().then(()=>{if(route===next) schedule();}).catch(error=>{
+      if (route===next && error.name==='NotAllowedError') endFlight();
+    });
   }
   function elapsed(next,fallback) {
     if (next!==route) return fallback;
@@ -288,11 +303,9 @@ function createTheatreFilm() {
     if (!next.movieBegan && (!usable || time<25)) {
       const waited=now-next.movieStart;
       if (waited>300 && !next.trigger.hasAttribute('aria-busy')) next.trigger.setAttribute('aria-busy','true');
-      if (waited<1800) return 0;
-      // Start the ordinary route only when it has actual frames to show.
-      // On a slow first visit the dedicated clip still has priority.
-      const ordinary=track(1).video;
-      if (ordinary.readyState<3 && waited<5500) return 0;
+      // A slow stream keeps the living entrance on screen until a frame is
+      // playable. An actual media error immediately starts the other route.
+      if (waited<20000) return 0;
       endFlight();
       return fallback;
     }
@@ -300,7 +313,7 @@ function createTheatreFilm() {
     next.movieBegan=true;
     if (time!==next.lastMovie) {next.lastMovie=time;flightWait=now;}
     if (!usable || now-flightWait>220) {
-      if (now-flightWait<2500) return next.elapsed;
+      if (now-flightWait<10000) return next.elapsed;
       endFlight();
       return fallback;
     }
