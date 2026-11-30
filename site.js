@@ -389,8 +389,10 @@ function routeOffset(position) {
 }
 
 let flight = null;
-function interruptFlight() {
+function interruptFlight(event) {
   if (!flight) return;
+  if ((event?.type==='pointerdown' || event?.type==='touchstart') &&
+      event.target.closest?.('a[href^="#"]')?.hash===flight.hash) return;
   theatreFilm.endFlight();
   flight = null;
   lastRawPosition = undefined;
@@ -406,6 +408,7 @@ document.addEventListener('click', event => {
   const destination = document.getElementById(link.hash.slice(1));
   if (!destination) return;
   event.preventDefault();
+  if (flight?.destination===destination) return;
   const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
   const stop = stops.findIndex(([, ,selector]) => selector === link.hash);
   const y = stop >= 0 ? positions[stop] : Math.max(0,Math.min(document.documentElement.scrollHeight-innerHeight,
@@ -415,7 +418,7 @@ document.addEventListener('click', event => {
   restTarget = resumeAnchor = null;
   const secondsPerRoom = portraitLayout.matches ? 1 : 1.45;
   flight = {start, end, cameraStart:camera ?? start, elapsed:0,
-    duration:Math.min(8200,Math.max(450,Math.abs(end-start)*secondsPerRoom*1000)), destination, hash:link.hash};
+    duration:Math.min(8200,Math.max(450,Math.abs(end-start)*secondsPerRoom*1000)), destination, trigger:link, hash:link.hash};
   const landing=Math.max(0,Math.min(stops.length-1,Math.round(end)));
   if (portraitLayout.matches) preparePortrait(landing,'low');
   else loadPainting(scenes[landing],'low');
@@ -433,7 +436,7 @@ addEventListener('load',() => {
   if (window.requestIdleCallback) requestIdleCallback(warmFlight,{timeout:1800});
   else setTimeout(warmFlight,900);
 },{once:true});
-for (const type of ['wheel','touchstart','pointerdown','popstate']) {
+for (const type of ['wheel','touchstart','touchmove','pointerdown','popstate']) {
   addEventListener(type,interruptFlight,{passive:true});
 }
 addEventListener('keydown', event => {

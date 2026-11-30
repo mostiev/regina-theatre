@@ -251,6 +251,7 @@ function createTheatreFilm() {
     }
   }
   function endFlight() {
+    route?.trigger.removeAttribute('aria-busy');
     route=null;flightPlaying=false;
     if (flightVideo) {flightVideo.pause();flightVideo.hidden=true;}
   }
@@ -285,16 +286,22 @@ function createTheatreFilm() {
     // The auditorium stays alive while a cold connection delivers the first
     // frames. Let the film run from frame zero, including its gradual opening.
     if (!next.movieBegan && (!usable || time<25)) {
-      if (now-next.movieStart<1600) return 0;
-      flightPlaying=false;
+      const waited=now-next.movieStart;
+      if (waited>300 && !next.trigger.hasAttribute('aria-busy')) next.trigger.setAttribute('aria-busy','true');
+      if (waited<1800) return 0;
+      // Start the ordinary route only when it has actual frames to show.
+      // On a slow first visit the dedicated clip still has priority.
+      const ordinary=track(1).video;
+      if (ordinary.readyState<3 && waited<5500) return 0;
+      endFlight();
       return fallback;
     }
+    if (!next.movieBegan) next.trigger.removeAttribute('aria-busy');
     next.movieBegan=true;
     if (time!==next.lastMovie) {next.lastMovie=time;flightWait=now;}
-    if (!usable || now-flightWait>220 || time<next.elapsed-220) {
-      flightPlaying=false;
-      // The ordinary camera can finish the same route. Repeatedly seeking a
-      // still-buffering film makes WebKit discard the samples it just loaded.
+    if (!usable || now-flightWait>220) {
+      if (now-flightWait<2500) return next.elapsed;
+      endFlight();
       return fallback;
     }
     flightPlaying=true;
@@ -303,7 +310,10 @@ function createTheatreFilm() {
   function render(index,fraction,paintingReady) {
     if (reduced.matches) {layer.style.opacity='0';return false;}
     if (route && !route.movieBegan && route.elapsed===0) {
-      layer.style.opacity='0';
+      // WebKit may defer the first presentation of a fully transparent video.
+      // Its first frame matches the live auditorium underneath it.
+      flightVideo.style.opacity='1';
+      layer.style.opacity=flightVideo.readyState>=2 ? '.06' : '0';
       return false;
     }
     if (route && flightPlaying && flightVideo.readyState>=2) {

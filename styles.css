@@ -424,3 +424,13 @@ html:has(.reel-player[open]) {overflow:hidden}
   .theatre-film > video {object-fit:contain}
   .theatre-film {background:linear-gradient(#241e23,#382922)}
 }
+
+/* Give a cold Afisha click a quiet loading cue in the link itself. */
+@media (prefers-reduced-motion:no-preference) {
+  a[href="#events"][aria-busy="true"] {position:relative}
+  a[href="#events"][aria-busy="true"]::after {
+    content:"";position:absolute;inset:auto 0 -.22em;height:1px;background:currentColor;
+    transform-origin:left;animation:afisha-loading 1s ease-in-out infinite alternate;
+  }
+  @keyframes afisha-loading {from{transform:scaleX(.18)}to{transform:scaleX(1)}}
+}
