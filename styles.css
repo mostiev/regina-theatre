@@ -351,31 +351,7 @@ html:has(.reel-player[open]) {overflow:hidden}
   }
 }
 
-.afisha-flight {
-  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center;
-  opacity:0;pointer-events:none;
-}
-@media(max-width:650px) and (orientation:portrait),(prefers-reduced-motion:reduce) {
-  .afisha-flight {display:none}
-}
-@media (prefers-reduced-motion:no-preference) {
-  .leaving-hall .scene.first {animation:leave-hall .65s ease-out both}
-  @keyframes leave-hall {from{scale:1}to{scale:1.022}}
-}
-@media (min-width:651px) and (prefers-reduced-motion:no-preference) {
-  .scene.first.prepared {transform:translateZ(0)}
-}
-
-.manual-film {
-  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center;
-  opacity:0;pointer-events:none;visibility:hidden;
-}
-.manual-film.onstage {visibility:visible;transform:translateZ(0)}
-@media(max-width:650px) and (orientation:portrait),(prefers-reduced-motion:reduce) {
-  .manual-film {display:none}
-}
-
-.film-world .scene.prepared {will-change:transform,opacity}
+.film-world .scene.prepared {will-change:transform}
 
 /* The aperture follows the painted proscenium. Only the two banks of sky move. */
 .entrance-clouds {
@@ -404,3 +380,11 @@ html:has(.reel-player[open]) {overflow:hidden}
   to {transform:translate3d(5%,-.6%,0)}
 }
 @media(prefers-reduced-motion:reduce){.entrance-clouds{display:none}}
+
+.portal-plate {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.portal-plate.velvet {left:-10%;width:120%}
+.portal-plate[hidden] {display:none}
+@media (min-width:651px), (orientation:landscape) {
+  .scene.prepared > img,.scene.prepared > picture > img {transform:translateZ(0)}
+  .portal-plate:not([hidden]) {will-change:transform,opacity}
+}

@@ -156,16 +156,9 @@ function loadPainting(scene, priority = 'auto') {
   image.srcset = 'assets/theatre/display/'+name+'-2048.jpg 2048w, assets/theatre/display/'+name+
     '-3072.jpg 3072w, '+full+' 3840w';
   image.src = full;
-  image.decode().then(() => {
-    if (scene.video && !scene.video.hasAttribute('src') && !portraitLayout.matches && !reduced.matches && !navigator.connection?.saveData) {
-      scene.video.preload = 'metadata';
-      scene.video.src = ambientFile(scene);
-    }
-  }).catch(() => {});
+  image.decode().then(schedule).catch(() => {});
 }
-const film = document.createElement('div');
-film.className = 'travel-frame';
-shade.before(film);
+const desktopCamera = createDesktopCamera();
 let paintingHeightRatio;
 const clamp = n => Math.max(0, Math.min(1,n));
 const smooth = n => n*n*(3-2*n);
@@ -208,317 +201,6 @@ function measure() {
     }
   }
   schedule();
-}
-
-// The browser can fetch byte ranges and seek to nearby keyframes in either direction.
-const passages = new Map();
-function preparePassage(index) {
-  if (index < 0 || index >= moves.length || portraitLayout.matches) return;
-  if (passages.has(index)) return passages.get(index);
-  const root = world.clientWidth*devicePixelRatio>1500 && !navigator.connection?.saveData ?
-    'assets/theatre/travel-hd' : 'assets/theatre/travel';
-  if (window.VideoDecoder && !portraitLayout.matches) {
-    const passage = {root,indexed:indexedPassage(moves[index],schedule,root)};
-    passages.set(index,passage);
-    return passage;
-  }
-  return nativePassage(index,root);
-}
-// Decode the entry frame before the camera arrives at the next doorway.
-function warmPassage(index,point) {
-  const passage = preparePassage(index);
-  if (passage?.indexed?.shown === -1) passage.indexed.draw(point);
-}
-function nativePassage(index,root='assets/theatre/travel') {
-  const video = document.createElement('video');
-  video.muted = true;
-  video.playsInline = true;
-  video.preload = 'auto';
-  const passage = {video, displayed:-1};
-  passages.set(index,passage);
-  video.addEventListener('loadeddata',schedule);
-  video.addEventListener('seeked',() => { passage.displayed = video.currentTime; schedule(); });
-  video.addEventListener('error',schedule);
-  video.src = root+'/'+moves[index]+'/passage.mp4';
-  return passage;
-}
-
-// A complete short clip is available locally before the camera seeks inside it.
-const roomSeconds = 142/60;
-const scrollClips = new Map();
-let trimTimer;
-let scrubClip, heldClip, scrubTime = 0, scrubView = 0, scrubRate = 0, backwards = false;
-
-function scrollAllowed() {
-  return !portraitLayout.matches && !reduced.matches && !navigator.connection?.saveData;
-}
-function prepareClip(index, reverse, priority, prime = false) {
-  if (index<0 || index>=moves.length || !scrollAllowed()) return;
-  const name = moves[index]+(reverse ? '-back' : '');
-  const existing = scrollClips.get(name);
-  if (existing) {
-    if (prime || priority==='high') {
-      existing.prime = true;
-      if (existing.url && !existing.video.hasAttribute('src')) existing.video.src = existing.url;
-    }
-    return existing;
-  }
-  const video = document.createElement('video');
-  video.muted = video.defaultMuted = video.playsInline = true;
-  video.className = 'manual-film';
-  video.preload = 'metadata';
-  const controller = new AbortController();
-  const clip = {video,index,reverse,controller,url:null,prime:prime || priority==='high',failed:false,rateTime:0,starting:false};
-  scrollClips.set(name,clip);
-  video.addEventListener('loadeddata',schedule);
-  video.addEventListener('seeked',schedule);
-  video.addEventListener('error',() => { if (!controller.signal.aborted) {clip.failed=true; schedule();} });
-  shade.before(video);
-  fetch('assets/theatre/travel-hd/scroll/'+name+'.mp4',{signal:controller.signal,priority})
-    .then(response => { if (!response.ok) throw Error(response.status); return response.blob(); })
-    .then(blob => {
-      if (controller.signal.aborted) return;
-      clip.url = URL.createObjectURL(blob);
-      if (clip.prime) video.src = clip.url;
-      schedule();
-    }).catch(() => { if (!controller.signal.aborted) {clip.failed=true; schedule();} });
-  return clip;
-}
-function trimScrollClips(index) {
-  for (const [key,clip] of scrollClips) {
-    if (clip===scrubClip || clip===heldClip || Math.abs(clip.index-index)<=2) continue;
-    scrollClips.delete(key);
-    clip.controller.abort();
-    clip.video.pause();
-    clip.video.removeAttribute('src');
-    clip.video.load();
-    clip.video.remove();
-    if (clip.url) URL.revokeObjectURL(clip.url);
-  }
-}
-function hideScrollFilm() {
-  if (heldClip) { heldClip.video.style.opacity = '0'; heldClip.video.classList.remove('onstage'); heldClip = undefined; }
-  if (scrubClip) { scrubClip.video.pause(); scrubClip.video.style.opacity = '0'; scrubClip.video.classList.remove('onstage'); }
-  scrubTime = 0;
-}
-function scrubRooms(view, moving, now) {
-  const change = view-scrubView;
-  const dt = (now-scrubTime)/1000;
-  if (Math.abs(change)>.00001) backwards = change<0;
-  const index = Math.min(moves.length-1,Math.max(0,backwards ? Math.ceil(view)-1 : Math.floor(view)));
-  const desired = prepareClip(index,backwards,'high');
-  let clip = desired;
-  // Keep scrubbing the already decoded doorway until its reverse matches the camera.
-  if (scrubClip && scrubClip.index===index && scrubClip!==desired && !scrubClip.failed) {
-    const next = desired.video;
-    next.preload = 'auto';
-    const alignedTime = roomSeconds*(backwards ? 1-view+index : view-index);
-    if (next.readyState<2 || next.seeking || Math.abs(next.currentTime-alignedTime)>.13) {
-      if (next.readyState>=1 && !next.seeking && Math.abs(next.currentTime-alignedTime)>.08)
-        next.currentTime = Math.max(0,Math.min(next.duration-1/60,alignedTime));
-      clip = scrubClip;
-    }
-  }
-  if (!scrubTime) clip.video.classList.add('onstage');
-  if (scrubClip!==clip) {
-    if (heldClip) { heldClip.video.style.opacity = '0'; heldClip.video.classList.remove('onstage'); }
-    if (scrubClip) scrubClip.video.pause();
-    heldClip = scrubClip;
-    scrubClip = clip;
-    clip.video.classList.add('onstage');
-    clip.video.preload = 'auto';
-    clearTimeout(trimTimer);
-    trimTimer = setTimeout(() => trimScrollClips(index),450);
-  }
-  if (scrubTime && dt>0 && dt<.15) {
-    const measured = Math.abs(change)*roomSeconds/dt;
-    scrubRate += (measured-scrubRate)*(1-Math.exp(-dt/.045));
-  } else scrubRate = 0;
-  scrubTime = now;
-  scrubView = view;
-  const fraction = view-index;
-  const travel = backwards ? 1-fraction : fraction;
-  if (clip.url || travel>.12) {
-    const step = backwards ? -1 : 1;
-    const next = prepareClip(index+step,backwards,'low',travel>.65);
-    if (next?.url || !next) {
-      prepareClip(index+2*step,backwards,'low');
-      prepareClip(index,!backwards,'low');
-    }
-  }
-  // At a room stop, prime the doorway for the first gesture in the other direction.
-  if (!moving && Math.abs(view-Math.round(view))<.002 && view>0)
-    prepareClip(Math.round(view)-1,true,'low',true);
-  const edge = smooth(clamp(Math.abs(view-Math.round(view))/.12));
-  if (heldClip) {
-    const local = heldClip.video.currentTime/roomSeconds;
-    const oldView = heldClip.index+(heldClip.reverse ? 1-local : local);
-    heldClip.video.style.opacity = String(edge*smooth(clamp(1-Math.abs(view-oldView)/.13)));
-  }
-  const video = clip.video;
-  if (!Number.isFinite(video.duration)) return;
-  const target = Math.max(0,Math.min(video.duration-1/60,(clip.reverse ? 1-fraction : fraction)*roomSeconds));
-  const drift = target-video.currentTime;
-  if ((!moving && !change) || Math.abs(drift)>.28 || clip!==desired || clip.seekOnly) {
-    if (!video.paused) video.pause();
-    if (!video.seeking && Math.abs(drift)>1/60) video.currentTime = target;
-  } else if (!video.seeking && scrubRate>.035) {
-    const speed = Math.max(.125,Math.min(8,Math.round((scrubRate+drift*4)*8)/8));
-    if (now-clip.rateTime>160 && Math.abs(speed-video.playbackRate)>.18) {
-      video.playbackRate = speed;
-      clip.rateTime = now;
-    }
-    if (video.paused && !clip.starting) {
-      clip.starting = true;
-      video.play().catch(e => { if (e.name!=='AbortError') clip.seekOnly=true; })
-        .finally(() => { clip.starting=false; });
-    }
-  }
-  const hasFrame = video.readyState>=2 || (video.seeking && Number(video.style.opacity)>0);
-  const opacity = hasFrame ? edge*smooth(clamp((.44-Math.abs(drift))/.2)) : 0;
-  video.style.opacity = String(opacity);
-  if (heldClip && opacity>=edge && !video.seeking) {
-    heldClip.video.style.opacity = '0';
-    heldClip.video.classList.remove('onstage');
-    heldClip = undefined;
-  }
-}
-// Modern desktop browsers paint the requested HD pose in a dedicated worker.
-let filmCamera;
-function startFilmCamera(software = false) {
-  if (!scrollAllowed() || filmCamera) return;
-  if (!window.Worker || !window.VideoDecoder || !HTMLCanvasElement.prototype.transferControlToOffscreen) {
-    prepareClip(0,false,'high');
-    return;
-  }
-  const canvases = Array.from({length:2},() => {
-    const canvas = document.createElement('canvas');
-    canvas.width=1920;
-    canvas.height=1080;
-    canvas.className='strip-frame';
-    return canvas;
-  });
-  const state = {canvases, width:1920, index:-1, shown:null, request:'', warmed:-1, failed:false, draws:0};
-  filmCamera = state;
-  function fallback(codecFailed = false) {
-    if (filmCamera!==state) return;
-    if (codecFailed===true && !software && scrollAllowed()) {
-      stopFilmCamera();
-      startFilmCamera(true);
-      schedule();
-      return;
-    }
-    state.failed = true;
-    state.worker?.terminate();
-    film.style.opacity = '0';
-    schedule();
-  }
-  try {
-    const surfaces = canvases.map(canvas => canvas.transferControlToOffscreen());
-    const worker = state.worker = new Worker('camera-worker.js?v=film-planes');
-    worker.onerror = fallback;
-    worker.onmessage = ({data}) => {
-      if (data.type === 'error') return fallback(data.decoder);
-      state.index = data.index;
-      state.shown = data.point;
-      state.draws++;
-      if (data.singlePlane) state.canvases[1].hidden=true;
-      schedule();
-    };
-    worker.postMessage({type:'init', surfaces, names:moves, acceleration:software ? 'prefer-software' : 'prefer-hardware',
-      root:new URL('assets/theatre/film',document.baseURI).href},surfaces);
-  } catch { fallback(); }
-}
-function stopFilmCamera() {
-  if (!filmCamera) return;
-  filmCamera.worker?.terminate();
-  filmCamera=undefined;
-  film.replaceChildren();
-  film.style.opacity='0';
-}
-function paintFilmCamera(from, fraction, now, moving) {
-  const state = filmCamera;
-  if (!state.request && fraction===0 && from===0) return false;
-  if (state.shown!==null && film.firstChild !== state.canvases[0]) film.replaceChildren(...state.canvases);
-  // If this device repeatedly misses its display deadline, keep one full HD
-  // composite plane. The same film still runs in both directions at native resolution.
-  if (moving && fraction>.08 && fraction<.92) {
-    const delta=now-(state.lastTick ?? now);
-    if (delta>40 && delta<800) state.pressure=(state.pressure || 0)+1;
-    if (state.pressure>=2) state.singlePlane=true;
-  }
-  state.lastTick=now;
-  const pose = fraction*141;
-  const point = state.singlePlane ? Math.round(pose) : Math.min(140,Math.floor(pose));
-  const request = from + '/' + point;
-  if (request !== state.request) {
-    const direction = state.position === undefined || from+fraction >= state.position ? 1 : -1;
-    state.position = from+fraction;
-    state.worker.postMessage({index:from,point,singlePlane:state.singlePlane});
-    state.request = request;
-    const neighbour = from + direction;
-    if ((direction>0 ? fraction>.30 : fraction<.70) && neighbour>=0 && neighbour<moves.length && state.warmed!==neighbour) {
-      state.warmed = neighbour;
-      state.worker.postMessage({type:'warm',index:neighbour});
-    }
-  }
-  // Interpolate adjacent painted frames at display refresh rate, including a slow drag.
-  // Keeping alternate poses on separate planes avoids uploading both frames on every tick.
-  if (state.shown!==null && !state.canvases[1].hidden) {
-    const mix = clamp((from-state.index)*141+pose-state.shown);
-    state.canvases[1].style.opacity = String(state.shown%2 ? 1-mix : mix);
-  }
-  const distance = state.shown===null ? Infinity : Math.abs(from+fraction-state.index-state.shown/141);
-  const edge = smooth(clamp(Math.min(fraction,1-fraction)/.12));
-  const opacity = edge*smooth(clamp((.16-distance)/.10));
-  film.style.opacity = String(opacity);
-  return opacity>.999;
-}
-requestAnimationFrame(() => requestAnimationFrame(() => { startFilmCamera(); schedule(); }));
-
-scenes[0].image.addEventListener('load',() => {
-  if (portraitLayout.matches || reduced.matches || navigator.connection?.saveData) return;
-  loadPainting(scenes[1],'low');
-},{once:true});
-
-let crossing;
-function blendPassage(index,t,accuracy) {
-  if (!crossing || crossing.index!==index) crossing={index,entry:t,start:null,skipped:false};
-  if (crossing.start===null) {
-    if (Math.abs(t-crossing.entry)>.22) crossing.skipped=true;
-    if (accuracy>=.95 && !crossing.skipped) crossing.start=t;
-  } else if (accuracy===0) crossing.skipped=true;
-  // Never cut from a half-completed painted dissolve to an unrelated late video frame.
-  const blend = crossing.start===null || crossing.skipped ? 0 :
-    smooth(clamp(Math.min(Math.abs(t-crossing.start),t,1-t)/.12));
-  film.style.opacity = String(accuracy*blend);
-}
-function renderPassage(index,t) {
-  let passage = preparePassage(index);
-  const indexed = passage.indexed;
-  if (indexed && !indexed.failed) {
-    const point = Math.round(t*141);
-    indexed.draw(point);
-    if (film.firstChild !== indexed.canvas) film.replaceChildren(indexed.canvas);
-    const accuracy = indexed.shown<0 ? 0 : clamp((24-Math.abs(point-indexed.shown))/12);
-    blendPassage(index,t,accuracy);
-    return;
-  }
-  if (indexed) {
-    indexed.dispose();
-    passage = nativePassage(index,passage.root);
-  }
-  const {video,displayed} = passage;
-  if (film.firstChild !== video) film.replaceChildren(video);
-  if (video.error || !Number.isFinite(video.duration)) {
-    blendPassage(index,t,0);
-    return;
-  }
-  const target = Math.min(video.duration-1/24,t*video.duration);
-  if (!video.seeking && Math.abs(video.currentTime-target) > 1/48) video.currentTime = target;
-  // If a seek is late, the two live sets already crossfade underneath it.
-  const accuracy = clamp((.85-Math.abs(target-displayed))/.45);
-  blendPassage(index,t,accuracy);
 }
 
 const portraitRooms = [...world.querySelectorAll('.portrait-room')];
@@ -698,55 +380,8 @@ function routeOffset(position) {
 }
 
 let flight = null;
-// A known route can run on Safari's video compositor without seeking a decoder per frame.
-const afishaDuration = 8000; // Five rooms on an eight-second eased timeline.
-const afishaFilm = document.createElement('video');
-afishaFilm.className = 'afisha-flight';
-afishaFilm.muted = afishaFilm.defaultMuted = afishaFilm.playsInline = true;
-afishaFilm.preload = 'auto';
-afishaFilm.setAttribute('aria-hidden','true');
-shade.before(afishaFilm);
-function prepareAfisha() {
-  if (portraitLayout.matches || reduced.matches || navigator.connection?.saveData) return;
-  if (!afishaFilm.hasAttribute('src')) afishaFilm.src = 'assets/theatre/travel-hd/afisha.mp4';
-}
-function leaveAfisha() {
-  if (!flight?.movie && !flight?.waitingForFilm) return;
-  flight.waitingForFilm = false;
-  flight.movie = false;
-  world.classList.remove('leaving-hall');
-  afishaFilm.pause();
-  afishaFilm.style.opacity = '0';
-  schedule();
-}
-function joinAfisha() {
-  if (!flight?.waitingForFilm) return;
-  const gap = flight.elapsed-afishaFilm.currentTime*1000;
-  if (Math.abs(gap)>450) {
-    if (!flight.alignedOnce) {
-      flight.alignedOnce=true;
-      afishaFilm.currentTime=flight.elapsed/1000;
-    } else leaveAfisha();
-    return;
-  }
-  flight.waitingForFilm=false;
-  flight.movie=true;
-  flight.clockBias=gap;
-  flight.joinedAt=flight.lastAdvance=performance.now();
-  flight.lastMediaTime=afishaFilm.currentTime;
-  schedule();
-}
-afishaFilm.addEventListener('playing',joinAfisha);
-afishaFilm.addEventListener('error',leaveAfisha);
-portraitLayout.addEventListener('change',leaveAfisha);
-for (const link of document.querySelectorAll('a[href="#events"]')) {
-  for (const intent of ['pointerenter','focus','pointerdown']) {
-    link.addEventListener(intent,prepareAfisha,{passive:true});
-  }
-}
 function interruptFlight() {
   if (!flight) return;
-  leaveAfisha();
   flight = null;
   lastRawPosition = undefined;
   restTarget = null;
@@ -766,27 +401,11 @@ document.addEventListener('click', event => {
   const y = stop >= 0 ? positions[stop] : Math.max(0,Math.min(document.documentElement.scrollHeight-innerHeight,
     scrollY + destination.getBoundingClientRect().top - padding));
   const start = routePosition(scrollY), end = routePosition(y);
-  leaveAfisha();
   clearTimeout(settleTimer);
   restTarget = resumeAnchor = null;
   const secondsPerRoom = portraitLayout.matches ? 1 : 1.45;
   flight = {start, end, cameraStart:camera ?? start, elapsed:0,
     duration:Math.min(8200,Math.max(450,Math.abs(end-start)*secondsPerRoom*1000)), destination, hash:link.hash};
-  if (link.hash === '#events' && start < .001 && camera < .001 && !portraitLayout.matches && !navigator.connection?.saveData) {
-    flight.duration = afishaDuration;
-    prepareAfisha();
-    if (!afishaFilm.error) {
-      const route = flight;
-      route.waitingForFilm=true;
-      afishaFilm.style.opacity='.001';
-      world.classList.add('leaving-hall');
-      if (afishaFilm.currentTime > .2 || afishaFilm.ended) afishaFilm.currentTime = 0;
-      if (afishaFilm.requestVideoFrameCallback) {
-        afishaFilm.requestVideoFrameCallback(() => { if (flight===route) joinAfisha(); });
-      }
-      afishaFilm.play().catch(() => { if (flight === route) leaveAfisha(); });
-    }
-  }
   schedule();
 });
 for (const type of ['wheel','touchstart','pointerdown','popstate']) {
@@ -879,7 +498,7 @@ function paintPortraitRooms(view) {
   });
 }
 
-let lastPaintedScene, lastMediaRoom=-1, mediaTrim;
+let lastMediaRoom=-1, mediaTrim;
 function releaseDistantMedia(room) {
   if (lastMediaRoom===room) return;
   lastMediaRoom=room;
@@ -898,16 +517,7 @@ function paint(now) {
   frame=0;
   if (document.hidden) return;
   if (flight) {
-    if (flight.waitingForFilm && flight.elapsed>1500) leaveAfisha();
-    if (flight.movie) {
-      const seconds = afishaFilm.currentTime;
-      if (seconds > flight.lastMediaTime) flight.lastAdvance = now;
-      flight.lastMediaTime = seconds;
-      if (now-flight.lastAdvance > (seconds > .2 ? 500 : 2200)) leaveAfisha();
-      else flight.elapsed = afishaFilm.ended ? flight.duration :
-        seconds*1000 + flight.clockBias*clamp(1-(now-flight.joinedAt)/800);
-    }
-    if (!flight.movie) flight.elapsed += Math.max(0,Math.min(40,now-previousTime));
+    flight.elapsed += Math.max(0,Math.min(40,now-previousTime));
     const progress = clamp(flight.elapsed/flight.duration);
     const eased = smooth(progress);
     const position = flight.start+(flight.end-flight.start)*eased;
@@ -916,7 +526,6 @@ function paint(now) {
     camera = Math.min(stops.length-1,flight.cameraStart+(Math.min(stops.length-1,flight.end)-flight.cameraStart)*eased);
     if (progress < 1) schedule();
     else {
-      leaveAfisha();
       if (location.hash !== flight.hash) history.pushState(null,'',flight.hash);
       if (!flight.destination.hasAttribute('tabindex')) flight.destination.tabIndex = -1;
       flight.destination.focus({preventScroll:true});
@@ -924,28 +533,16 @@ function paint(now) {
       lastRawPosition = undefined;
     }
   }
-  if (flight?.movie) {
-    if (scrubTime) hideScrollFilm();
-    const seconds = flight.elapsed / 1000;
-    afishaFilm.style.opacity = String(Math.max(.001,clamp((now-flight.joinedAt)/180)*clamp((flight.duration/1000-seconds)/.20)));
-    if (now-flight.joinedAt>=180) film.style.opacity='0';
-    const arrival = scenes[5];
-    if (seconds > 1 && arrival.image.dataset.src) {
-      loadPainting(arrival);
-    }
-    if (seconds > .35 && scenes[0].active) updateAmbient(scenes[0],false);
-    // Stage the foyer beneath the opaque film before the final dissolve.
-    if (seconds > 6 && !arrival.active && arrival.image.naturalWidth) {
-      arrival.layer.style.visibility = 'visible';
-      arrival.layer.style.opacity = '1';
-      updateAmbient(arrival,true,'assets/theatre/cinema/foyer.mp4');
-    }
-    paintLabels(camera,camera-Math.floor(camera));
-    previousTime = now;
-    return;
-  }
   if (!flight) labelScroll = startingAtEntrance ? 0 : scrollY;
   const raw = Math.min(stops.length-1,routePosition(labelScroll));
+  if (!portraitLayout.matches) {
+    previousTime=now;
+    camera=raw;
+    if (camera<1) prepareTicket(false);
+    desktopCamera.render(camera);
+    paintLabels(camera,camera-Math.floor(camera));
+    return;
+  }
   const target=flight ? camera : reduced.matches ? Math.round(raw) : cameraTarget(raw,now);
   const elapsed=Math.min(60,Math.max(1,now-previousTime));
   previousTime=now;
@@ -958,103 +555,32 @@ function paint(now) {
     camera += Math.max(-limit, Math.min(limit,step));
   }
   if(Math.abs(camera-target)<.0004) camera=target;
-  const portrait = portraitLayout.matches;
-  if (!portrait) portraitPosition = undefined;
-  const view = portrait ? portraitView(camera,elapsed) : camera;
-  const moving = Boolean(flight) || camera!==target || view!==camera;
-  const useStrip = !document.hidden && scrollAllowed() && filmCamera && !filmCamera.failed;
-  let manual = !useStrip && !flight && scrollAllowed() && (view>0 || filmCamera?.failed);
-  if (manual && !document.hidden) {
-    scrubRooms(view,moving,now);
-    manual = !scrubClip.failed;
-  }
-  if ((!manual || document.hidden) && scrubTime) hideScrollFilm();
+  const view=portraitView(camera,elapsed);
+  const moving=Boolean(flight) || camera!==target || view!==camera;
   const from=Math.min(stops.length-2,Math.floor(view));
   const fraction=clamp(view-from);
-  const nearest = Math.round(view);
-  if (!portrait) releaseDistantMedia(nearest);
-  if (nearest===0) prepareTicket(portrait);
-  paintCurtain(portrait && !reduced.matches && from===0,view);
-  if (portrait) {
-    if (portraitPair!==from) {
-      portraitRooms.forEach((room,i) => room.classList.toggle('nearby',i===from || i===from+1));
-      portraitPair=from;
-    }
-    // A fully painted room already covers the viewport. Draw a backup only across a missing asset.
-    const needsBackup = !preparedPortraits.get(from)?.ready || (fraction>0 && !preparedPortraits.get(from+1)?.ready);
-    if (needsBackup && lastPortrait) portraitBackdrop.style.backgroundImage = 'url("'+lastPortrait.src+'")';
-    if (portraitBackdrop.hidden !== !needsBackup) portraitBackdrop.hidden = !needsBackup;
-    const current = preparePortrait(nearest);
-    if (current?.ready) {
-      if ((!moving && world.dataset.backdrop !== stops[nearest][0]) || !world.classList.contains('portrait-base')) {
-        world.dataset.backdrop = stops[nearest][0];
-        lastPortrait = current.image;
-      }
-      world.classList.add('portrait-base');
-      warmPortraits(nearest);
-      if (fraction<.5) preparePortrait(nearest-1);
-    }
+  const nearest=Math.round(view);
+  if (nearest===0) prepareTicket(true);
+  paintCurtain(!reduced.matches && from===0,view);
+  if (portraitPair!==from) {
+    portraitRooms.forEach((room,i) => room.classList.toggle('nearby',i===from || i===from+1));
+    portraitPair=from;
   }
-  const t=clamp((fraction-.18)/.64);
-  const weights=smooth(t);
-  if (portrait) paintPortraitRooms(view);
-  const covered = useStrip ? paintFilmCamera(from,fraction,now,moving) : manual && Number(scrubClip?.video.style.opacity)>.999;
-  const baseReady = !portrait && scenes[from].image.complete && scenes[from].image.naturalWidth>0;
-  const nextReady = !portrait && scenes[from+1].image.complete && scenes[from+1].image.naturalWidth>0;
-  if (!portrait && baseReady) lastPaintedScene = scenes[from];
-  if (!portrait && weights===1 && nextReady) lastPaintedScene = scenes[from+1];
-  const backing = !portrait && !baseReady ? lastPaintedScene : null;
-  scenes.forEach((scene,index)=>{
-    if (portrait) return;
-    if (scene===backing) {
-      scene.staged=true;
-      updateAmbient(scene,false);
-      scene.layer.style.zIndex='-1';
-      scene.layer.style.opacity='1';
-      scene.layer.style.visibility='visible';
-      return;
+  // A fully painted room already covers the viewport. Draw a backup only across a missing asset.
+  const needsBackup = !preparedPortraits.get(from)?.ready || (fraction>0 && !preparedPortraits.get(from+1)?.ready);
+  if (needsBackup && lastPortrait) portraitBackdrop.style.backgroundImage = 'url("'+lastPortrait.src+'")';
+  if (portraitBackdrop.hidden !== !needsBackup) portraitBackdrop.hidden = !needsBackup;
+  const current = preparePortrait(nearest);
+  if (current?.ready) {
+    if ((!moving && world.dataset.backdrop !== stops[nearest][0]) || !world.classList.contains('portrait-base')) {
+      world.dataset.backdrop = stops[nearest][0];
+      lastPortrait = current.image;
     }
-    if (scene.layer.style.zIndex) scene.layer.style.zIndex='';
-    if (index!==from && index!==from+1 && !scene.staged && !scene.active) return;
-    const visible=index===from || index===from+1;
-    scene.staged=visible;
-    const weight=index===from ? 1-weights : weights;
-    scene.layer.classList.toggle('prepared',visible && !portrait && !reduced.matches);
-    if (visible && (camera>0 || index===0) && scene.image.dataset.src) {
-      loadPainting(scene,index===nearest ? 'high' : 'low');
-    }
-    if (visible && !reduced.matches) {
-      const scale = index===from ? 1+((manual || useStrip) ? .055*fraction+.065*weights : .12*weights) : 1+.08*(1-weights);
-      scene.layer.style.transform = scale===1 ? '' : 'scale('+scale+')';
-    } else if (!visible && scene.layer.style.transform) scene.layer.style.transform='';
-    scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
-    scene.layer.style.visibility=visible ? 'visible' : 'hidden';
-    const entrance = index===0;
-    const animated = Math.abs(view-index)<.55 || (weight>0 && !covered);
-    const active = visible && animated && (entrance || scene.image.naturalWidth>0) && !reduced.matches;
-    updateAmbient(scene,active,ambientFile(scene));
-  });
-  for (const [index,passage] of passages) {
-    if (Math.abs(index-from)>1 || reduced.matches || portrait || manual || useStrip) {
-      passages.delete(index);
-      if (passage.indexed) passage.indexed.dispose();
-      else {
-        passage.video.removeAttribute('src');
-        passage.video.load();
-      }
-    }
+    world.classList.add('portrait-base');
+    warmPortraits(nearest);
+    if (fraction<.5) preparePortrait(nearest-1);
   }
-  if (useStrip) {
-    crossing=undefined;
-  } else if (manual || reduced.matches || portrait || t<=0 || t>=1) {
-    crossing=undefined;
-    film.style.opacity='0';
-    if (!manual && !reduced.matches && !portrait && view>0) warmPassage(from,t===0 ? 0 : 141);
-  } else renderPassage(from,t);
-  if (!useStrip && !manual && !reduced.matches && !portrait && view>0) {
-    if (fraction>.15) preparePassage(from+1);
-    if (fraction<.85) preparePassage(from-1);
-  }
+  paintPortraitRooms(view);
   paintLabels(view,fraction);
   if(camera!==target) schedule();
 }
@@ -1077,12 +603,13 @@ addEventListener('scroll',schedule,{passive:true});
 portraitLayout.addEventListener('change',() => {
   if (portraitLayout.matches) {
     for (const scene of scenes) { updateAmbient(scene,false); scene.staged=false; scene.layer.style.visibility='hidden'; }
-    stopFilmCamera();
+    desktopCamera.reset();
   } else {
     portraitPair = -1;
     world.classList.remove('portrait-base');
     portraitFilms.forEach(scene => updateAmbient(scene,false));
-    startFilmCamera();
+    portraitPosition=undefined;
+    paintCurtain(false,0);
   }
   measure();
 });
@@ -1092,25 +619,12 @@ document.addEventListener('visibilitychange',() => {
     for (const scene of [...scenes,...portraitFilms]) {
       if (scene.active) updateAmbient(scene,false);
     }
-    if (scrubTime) hideScrollFilm();
-    stopFilmCamera();
-    if (flight?.waitingForFilm) leaveAfisha();
-    if (flight?.movie) afishaFilm.pause();
   } else {
-    startFilmCamera();
     previousTime=performance.now();
-    if (flight?.movie) {
-      flight.lastAdvance=previousTime;
-      afishaFilm.play().catch(leaveAfisha);
-    }
     schedule();
   }
 });
-reduced.addEventListener('change',() => {
-  if (reduced.matches) stopFilmCamera();
-  else startFilmCamera();
-  measure();
-});
+reduced.addEventListener('change',() => { desktopCamera.reset(); measure(); });
 new ResizeObserver(measure).observe(document.querySelector('main'));
 document.fonts.ready.then(measure);
 measure();
