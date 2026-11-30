@@ -1,137 +1,242 @@
-// Scroll positions address the same camera frames when moving forward or back.
+// Two continuous editions of the original seven camera shots. A trackpad
+// controls native playback speed. Crossing a doorway never changes the file.
 function createTheatreFilm() {
   const layer=document.createElement('div');
   layer.className='theatre-film';
   shade.before(layer);
-  const aperture=document.createElement('div');
-  aperture.className='motion-aperture';
-  layer.append(aperture);
-  const patches=Array.from({length:2},()=>{
-    const holder=document.createElement('div');
-    holder.className='motion-patch';
-    holder.hidden=true;
-    aperture.append(holder);
-    return holder;
-  });
-  let brushes=[],contexts=[],nativePoint=-1,primed=false;
-  function newBrushes() {
-    brushes=patches.map(holder=>{
-      const c=document.createElement('canvas');
-      holder.hidden=true;holder.replaceChildren(c);
-      return c;
-    });
-  }
-  function dress(details) {
-    patches.forEach((holder,i)=>{
-      const cue=details.find(d=>d.slot===i);
-      holder.hidden=!cue;
-      if (!cue) return;
-      holder.dataset.kind=cue.kind;
-      holder.style.left=cue.left*100+'%';holder.style.top=cue.top*100+'%';
-      holder.style.width=cue.w*100+'%';holder.style.height=cue.h*100+'%';
-      holder.style.opacity=cue.alpha;
-    });
-  }
-  function resize(width,height) {
-    const portrait=portraitLayout.matches, ratio=portrait?852/1846:16/9;
-    const contain=portrait && width/height<=6/13;
-    const w=contain ? Math.min(width,height*ratio) : Math.max(width,height*ratio);
-    aperture.style.width=w+'px';aperture.style.height=w/ratio+'px';
-    aperture.style.left=(width-w)*(portrait?.5:.65)+'px';
-    aperture.style.top=(height-w/ratio)*.5+'px';
-  }
   function inlineVideo() {
     const v=document.createElement('video');
     v.muted=v.defaultMuted=v.playsInline=true;
     v.preload='metadata';
     return v;
   }
+  let desired=0,previous=0,turningPoint=0,lastInput=-Infinity,direction=1;
+  let active=null,front=null,fallback=null,failed=false,needsGesture=false;
+  const tracks=new Map();
   let flightVideo,flightFile='',route=null,flightPlaying=false,flightWait=0;
-  let worker,canvas,player,root,requested=null,presented=null,previousView=0,direction=1;
-  const frameCount=213;
-  function closeCuts() {
-    worker?.terminate();worker=null;
-    canvas?.remove();canvas=null;
-    if (player) {
-      player.removeAttribute('src');player.load();player.remove();player=null;
+  const codecChecks=new Map();
+  function codecFor(portrait) {
+    if (codecChecks.has(portrait)) return codecChecks.get(portrait);
+    const type='video/mp4; codecs="hvc1.1.6.L123.B0"';
+    const capabilities=navigator.mediaCapabilities;
+    let check=Promise.resolve('');
+    if (capabilities && document.createElement('video').canPlayType(type)) {
+      const probe=capabilities.decodingInfo({type:'file',video:{contentType:type,
+        width:portrait?852:1920,height:portrait?1846:1080,bitrate:16000000,framerate:60}})
+        .then(info=>info.supported && info.smooth && info.powerEfficient ? '-hevc' : '')
+        .catch(()=>'');
+      check=Promise.race([probe,new Promise(resolve=>setTimeout(()=>resolve(''),250))]);
     }
-    requested=presented=null;root=null;dress([]);
+    codecChecks.set(portrait,check);
+    return check;
   }
-  function useVideo() {
-    worker?.terminate();worker=null;
-    canvas?.remove();canvas=null;
-    requested=presented=null;
-    newBrushes();
-    contexts=brushes.map(c=>c.getContext('2d',{alpha:false,colorSpace:'srgb'}));
-    nativePoint=-1;
+  function track(sign) {
+    if (tracks.has(sign)) return tracks.get(sign);
     const video=inlineVideo();
-    player=video;
-    video.preload='auto';
+    const s={video,sign,seeks:0,frameTime:null,lastTune:-Infinity,lastSeek:-Infinity,starting:false};
+    video.preload=sign>0?'auto':'metadata';
+    video.style.opacity='0';
     layer.prepend(video);
-    for (const event of ['loadeddata','progress','canplaythrough']) video.addEventListener(event,schedule);
-    video.addEventListener('seeked',()=>{
-      if (player!==video || !requested || video.seeking) return;
-      showNative(Number(video.dataset.shot),Math.round(video.currentTime*60));
+    tracks.set(sign,s);
+    const portrait=portraitLayout.matches;
+    const file='assets/theatre/journey/'+(portrait?'portrait-':'')+(sign>0?'forward':'return');
+    video.addEventListener('error',()=>{
+      if (tracks.get(sign)!==s || !video.hasAttribute('src')) return;
+      if (s.codec==='-hevc') {
+        s.codec='';
+        s.frameTime=null;
+        video.src=file+'.mp4?v=cinema3';
+      } else {
+        s.failed=true;
+      }
       schedule();
     });
-    schedule();
-  }
-  function showNative(index,point) {
-    if (nativePoint!==index*frameCount+point && player.readyState>=2) {
-      dress(point===0 || point===212 ? [] : paintedMotion.paint(contexts,player,portraitLayout.matches,index,point));
-      nativePoint=index*frameCount+point;
-    }
-    presented={index,point};
-  }
-  function openCuts() {
-    root='assets/theatre/scroll-cuts/'+(portraitLayout.matches?'tall':'wide');
-    canvas=document.createElement('canvas');
-    if (!canvas.transferControlToOffscreen || typeof Worker==='undefined') return useVideo();
-    canvas.width=portraitLayout.matches?852:1920;
-    canvas.height=portraitLayout.matches?1846:1080;
-    layer.prepend(canvas);
-    try {
-      const surface=canvas.transferControlToOffscreen();
-      newBrushes();
-      const surfaces=brushes.map(c=>c.transferControlToOffscreen());
-      const next=new Worker('camera-worker.js?v=stage-life-1');
-      worker=next;
-      next.onmessage=({data})=>{
-        if (worker!==next) return;
-        if (data.type==='error') {useVideo();return;}
-        if (data.type==='primed') {primed=true;schedule();return;}
-        dress(data.details);presented=data;
+    for (const event of ['loadedmetadata','loadeddata','playing','canplay']) video.addEventListener(event,schedule);
+    if (sign===1) video.addEventListener('loadeddata',()=>{
+      if (front || desired!==0 || document.hidden || reduced.matches) return;
+      // Opening the media pipeline is a one-off cost. Prime a silent frame
+      // while the auditorium is already visible and alive.
+      s.priming=true;
+      const stop=()=>{
+        if (!s.priming) return;
+        s.priming=false;
+        if (desired===0) {video.pause();video.currentTime=0;}
         schedule();
       };
-      next.onerror=()=>{if (worker===next) useVideo();};
-      next.postMessage({type:'init',surface,brushes:surfaces,portrait:portraitLayout.matches,saveData:Boolean(navigator.connection?.saveData),root:new URL(root,document.baseURI).href,names:moves},[surface,...surfaces]);
-    } catch {useVideo();}
+      const guard=setTimeout(stop,140);
+      video.play().then(()=>{
+        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(()=>{clearTimeout(guard);stop();});
+      }).catch(()=>{clearTimeout(guard);stop();});
+    },{once:true});
+    video.addEventListener('seeked',()=>{
+      if (!video.requestVideoFrameCallback) s.frameTime=video.currentTime;
+      schedule();
+    });
+    if (video.requestVideoFrameCallback) {
+      const presented=(_,meta)=>{
+        if (tracks.get(sign)!==s) return;
+        s.frameTime=meta.mediaTime;
+        if (s.wake && !video.seeking && Math.abs(meta.mediaTime-video.currentTime)<.16) {
+          s.wake=false;
+          schedule();
+        }
+        if (s===active && s!==front) schedule();
+        video.requestVideoFrameCallback(presented);
+      };
+      video.requestVideoFrameCallback(presented);
+    }
+    codecFor(portrait).then(codec=>{
+      if (tracks.get(sign)!==s) return;
+      s.codec=codec;
+      video.src=file+codec+'.mp4?v=cinema3';
+    });
+    return s;
   }
-  function draw(index,point) {
-    if (!root) openCuts();
-    const changed=requested?.index!==index || requested.point!==point;
-    requested={index,point};
-    if (worker) {
-      if (changed) {
-        worker.postMessage({...requested,prime:index===0 && point===0 && entranceClass.contains('opening')});
-        if (!navigator.connection?.saveData && point>175 && index<moves.length-1)
-          worker.postMessage({type:'warm',index:index+1,point:0});
-        if (!navigator.connection?.saveData && point<35 && index>0)
-          worker.postMessage({type:'warm',index:index-1,point:frameCount-1});
+  function roomAt(s,seconds) {
+    const travelled=7*seconds/s.video.duration;
+    return Math.max(0,Math.min(7,s.sign>0 ? travelled : 7-travelled));
+  }
+  function startPlayback(s) {
+    const v=s.video;
+    if (!v.paused || s.starting || needsGesture) return;
+    s.starting=true;
+    v.play().catch(error=>{
+      if (error.name==='NotAllowedError') needsGesture=true;
+      else if (error.name!=='AbortError') s.failed=true;
+      schedule();
+    }).finally(()=>{s.starting=false;});
+  }
+  function place(s,time,now) {
+    if (s.video.seeking || now-s.lastSeek<70) return false;
+    s.video.currentTime=Math.max(0,Math.min(s.video.duration-1/60,time));
+    if (s===active && s.video.requestVideoFrameCallback) {
+      s.wake=true;
+      s.wakeStarted=0;
+    }
+    s.lastSeek=now;s.seeks++;
+    return true;
+  }
+  function fallbackFrame(index,fraction) {
+    if (portraitLayout.matches) return false;
+    if (!fallback) {
+      const v=inlineVideo();
+      fallback={v,index:-1};
+      layer.prepend(v);
+      v.addEventListener('loadeddata',schedule);v.addEventListener('seeked',schedule);
+    }
+    if (!fallback.on) {
+      for (const s of tracks.values()) {s.video.pause();s.video.style.opacity='0';}
+      front=null;
+      fallback.on=true;
+      fallback.v.hidden=false;
+    }
+    const {v}=fallback;
+    if (fallback.index!==index) {fallback.index=index;v.src='assets/theatre/film/'+moves[index]+'.mp4';}
+    if (v.readyState>=2 && !v.seeking && Math.abs(v.currentTime-fraction*141/24)>1/48) v.currentTime=fraction*141/24;
+    return v.readyState>=2;
+  }
+  function follow(view,now) {
+    const delta=view-previous;
+    if (Math.abs(delta)>.000015) {
+      // A trackpad can bounce by a fraction of one video frame at a turn.
+      // Hold the decoder until the gesture actually crosses that frame.
+      if ((view-turningPoint)*direction>=0) turningPoint=view;
+      else if ((turningPoint-view)*direction>.004) {
+        direction=-direction;
+        turningPoint=view;
       }
-      return;
+      lastInput=now;
     }
-    if (Number(player.dataset.shot)!==index) {
-      presented=null;
-      player.dataset.shot=index;
-      player.src=root+'/'+moves[index]+'.mp4';
+    previous=desired=view;
+    const next=track(direction);
+    if (view>.32) track(-direction);
+    const switched=next!==active;
+    if (switched) {
+      active?.video.pause();
+      active=next;
+      next.align=true;
+      next.video.preload='auto';
     }
-    if (player.readyState>=2 && !player.seeking) {
-      const time=point/60;
-      if (Math.abs(player.currentTime-time)>1/120) player.currentTime=time;
-      else showNative(index,point);
+    failed=Boolean(next.failed);
+    if (failed) return;
+    const v=next.video;
+    if (v.readyState<1 || !Number.isFinite(v.duration)) return;
+    const span=v.duration/7;
+    const goal=(direction>0?view:7-view)*span;
+    const error=goal-v.currentTime;
+    const firstAlignment=next.align;
+    if (firstAlignment && v.requestVideoFrameCallback && next.frameTime!==null &&
+        Math.abs(goal-next.frameTime)>.10) {next.wake=true;next.wakeStarted=0;}
+    if (!v.seeking && Math.abs(error)<=.05) next.align=false;
+    // Follow distance rather than instantaneous wheel velocity. Trackpads send
+    // bursts separated by quiet frames, even in a single continuous gesture.
+    if (view!==0) next.priming=false;
+    const moving=now-lastInput<220;
+    const catchUp=error>.025;
+    if ((firstAlignment && Math.abs(error)>.05) || Math.abs(error)>span*.65) {
+      v.pause();
+      if (place(next,goal,now)) next.align=false;
+    } else if (needsGesture) {
+      next.wake=false;
+      // Low Power Mode can require a tap for play(). A paused movie can still
+      // present the requested original shot while waiting for that gesture.
+      if (Math.abs(error)>1/45) place(next,goal,now);
+    } else if (next.wake && !v.seeking && v.readyState>=2) {
+      // Safari can finish a paused seek while still displaying the previous
+      // painting. Run the decoder until it actually presents its new frame.
+      if (!next.wakeStarted) next.wakeStarted=now;
+      startPlayback(next);
+      if (now-next.wakeStarted>500) next.wake=false;
+    } else if (!v.seeking && v.readyState>=1) {
+      if (!catchUp) {
+        // Coast through the quiet spaces between trackpad packets. Brake
+        // gently before pausing, so a slow gesture still advances frame by frame.
+        const brake=error<-.10 ? .30 : .55;
+        if (moving && !v.paused && error<-.035 && v.playbackRate>brake && now-next.lastTune>=250) {
+          v.playbackRate=brake;
+          next.lastTune=now;
+        }
+        if (!next.priming && !v.paused && (error<-.23 || !moving)) v.pause();
+        if (!moving && v.paused && Math.abs(error)>.045) place(next,goal,now);
+      } else {
+        // Give WebKit time to present consecutive frames at the same speed.
+        // Switching playbackRate on every wheel packet interrupts presentation.
+        let rate=v.playbackRate;
+        if (!moving) rate=1;
+        else if (error>1.5) rate=3;
+        else if (error>.86) rate=2;
+        else if (error>.56 && rate<=1) rate=1.5;
+        else if (error<.29 && rate>1) rate=1;
+        else if (v.paused && error<.075) rate=.65;
+        else if (error>.13 && rate<1) rate=1;
+        else if (error>.045 && rate<.65) rate=.65;
+        if (rate!==v.playbackRate && now-next.lastTune>=500) {
+          try {v.playbackRate=rate;} catch {v.playbackRate=1;}
+          next.lastTune=now;
+        }
+        startPlayback(next);
+      }
     }
+    if (!moving && !v.seeking && v.paused && !navigator.connection?.saveData) {
+      const opposite=tracks.get(-direction);
+      if (opposite && opposite!==front && opposite.video.readyState>=1 && !opposite.video.seeking) {
+        const back=(direction>0 ? 7-view : view)*opposite.video.duration/7;
+        if (Math.abs(opposite.video.currentTime-back)>.35) place(opposite,back,now);
+      }
+    }
+    const actual=roomAt(next,next.frameTime??v.currentTime);
+    if (v.readyState>=2 && !v.seeking && (!front || Math.abs(actual-view)<.15) && next!==front) {
+      if (front) front.video.style.opacity='0';
+      v.style.opacity='1';front=next;
+    }
+    if (moving || v.seeking || next.wake || catchUp || !v.paused) schedule();
   }
+  function unlock() {
+    if (!active || !needsGesture || reduced.matches) return;
+    const video=active.video;
+    video.play().then(()=>{needsGesture=false;schedule();}).catch(()=>{});
+  }
+  for (const event of ['touchstart','pointerdown','keydown']) addEventListener(event,unlock,{passive:true});
   function prepareFlight() {
     if (reduced.matches) return;
     const file=portraitLayout.matches ? 'assets/theatre/journey/portrait-afisha.mp4' : 'assets/theatre/travel-hd/afisha.mp4';
@@ -144,7 +249,7 @@ function createTheatreFilm() {
       player.addEventListener('error',()=>{
         if (player!==flightVideo || !player.hasAttribute('src')) return;
         if (player.src.includes('.m3u8') && !route?.movieBegan) {
-          flightVideo.src=flightFile+'?v=scroll-cuts-1';
+          flightVideo.src=flightFile+'?v=cinema4';
           if (route) player.play().catch(error=>{if (error.name==='NotAllowedError') endFlight();});
         } else if (route) endFlight();
         schedule();
@@ -154,8 +259,8 @@ function createTheatreFilm() {
       flightFile=file;
       const format=portraitLayout.matches?'portrait':'wide';
       flightVideo.src=flightVideo.canPlayType('application/vnd.apple.mpegurl')
-        ? 'assets/theatre/afisha-stream/'+format+'/index.m3u8'+(format==='wide'?'?v=scroll-cuts-1':'')
-        : file+'?v=scroll-cuts-1';
+        ? 'assets/theatre/afisha-stream/'+format+'/index.m3u8'
+        : file+'?v=cinema4';
     }
   }
   function endFlight() {
@@ -167,6 +272,16 @@ function createTheatreFilm() {
     endFlight();
     if (reduced.matches || next.hash!=='#events' || next.start>.015) return;
     prepareFlight();
+    active?.video.pause();
+    // A click during the initial request gives the chosen route the connection.
+    if (active && !front && active.video.readyState<2) {
+      const unused=active;
+      tracks.delete(unused.sign);
+      active=null;
+      unused.video.removeAttribute('src');
+      unused.video.load();
+      unused.video.remove();
+    }
     route=next;next.duration=8000;
     next.movieStart=flightWait=performance.now();
     flightVideo.preload='auto';
@@ -207,7 +322,6 @@ function createTheatreFilm() {
   }
   function render(index,fraction,paintingReady) {
     if (reduced.matches) {layer.style.opacity='0';return false;}
-    aperture.hidden=Boolean(route);
     if (route && !route.movieBegan && route.elapsed===0) {
       // WebKit may defer the first presentation of a fully transparent video.
       // Its first frame matches the live auditorium underneath it.
@@ -216,42 +330,57 @@ function createTheatreFilm() {
       return false;
     }
     if (route && flightPlaying && flightVideo.readyState>=2) {
+      if (active && !active.video.paused) active.video.pause();
       flightVideo.style.opacity='1';
       layer.style.opacity=String(smooth(clamp(Math.min(route.elapsed,route.duration-route.elapsed)/120)));
       return layer.style.opacity==='1';
     }
     // If the dedicated flight buffers, expose the normal camera underneath.
     if (route && flightVideo.style.opacity!=='0') flightVideo.style.opacity='0';
+    const now=performance.now();
+    follow(index+fraction,now);
+    if (!failed && front && fallback?.on) {
+      fallback.on=false;
+      fallback.v.hidden=true;
+    }
+    const available=failed || (fallback?.on && !front) ? fallbackFrame(index,fraction) : Boolean(front);
+    const atRoom=Math.min(fraction,1-fraction)<.09;
     const view=index+fraction;
-    if (previousView!==view) direction=Math.sign(view-previousView);
-    previousView=view;
-    draw(index,Math.round(fraction*(frameCount-1)));
-    const distance=Math.min(fraction,1-fraction);
-    const available=presented?.index===index && (!portraitLayout.matches ||
-      Math.abs(presented.point/(frameCount-1)-fraction)<.085);
-    const opacity=available ? (paintingReady ? smooth(clamp(distance/.048)) : 1) : 0;
-    const value=String(opacity);
-    if (layer.style.opacity!==value) layer.style.opacity=value;
-    return available && opacity===1 && (paintingReady || distance>=.048);
+    const presented=front && roomAt(front,front.frameTime??front.video.currentTime);
+    const arrived=failed || !front || Math.abs(presented-view)<.045;
+    const landing=atRoom && arrived && (now-lastInput>=200 || view===0 || view===moves.length);
+    const opacity=available && (!landing || !paintingReady) ? '1' : '0';
+    if (layer.style.opacity!==opacity) layer.style.opacity=opacity;
+    return available && !landing;
   }
   function sample() {
-    if (route && flightPlaying) return {room:Math.floor(previousView),pose:0,mode:'afisha'};
-    if (!presented) return {room:-1,pose:-1,mode:'loading'};
-    return {room:presented.index,pose:presented.point*141/(frameCount-1),mode:direction>0?'forward':'return'};
+    if (route && flightPlaying) return {room:Math.floor(desired),pose:0,mode:'afisha'};
+    if (failed && fallback) return {room:fallback.index,pose:fallback.v.currentTime*24,mode:'seek'};
+    if (!front) return {room:-1,pose:-1,mode:'loading'};
+    const view=roomAt(front,front.frameTime??front.video.currentTime);
+    const room=Math.min(6,Math.floor(view));
+    return {room,pose:(view-room)*141,mode:front.sign>0?'forward':'return',seeks:front.seeks};
   }
-  function pause() {endFlight();}
+  function pause() {
+    endFlight();
+    for (const {video} of tracks.values()) video.pause();
+    fallback?.v.pause();
+  }
   function suspend() {
-    endFlight();closeCuts();
+    endFlight();
     if (flightVideo) {
-      flightVideo.removeAttribute('src');flightVideo.load();flightVideo.remove();
-      flightVideo=null;flightFile='';
+      flightVideo.removeAttribute('src');
+      flightVideo.load();
+      flightVideo.remove();
+      flightVideo=null;
+      flightFile='';
     }
-    previousView=0;direction=1;layer.style.opacity='0';
+    for (const {video} of tracks.values()) {
+      video.pause();video.removeAttribute('src');video.load();video.remove();
+    }
+    tracks.clear();active=front=null;
+    if (fallback) {fallback.v.removeAttribute('src');fallback.v.load();fallback.v.remove();fallback=null;}
+    desired=previous=turningPoint=0;lastInput=-Infinity;direction=1;failed=needsGesture=false;layer.style.opacity='0';
   }
-  function openingReady() {
-    if (reduced.matches) return true;
-    if (!presented || presented.index!==0) return false;
-    return primed || Boolean(player?.buffered.length && player.buffered.start(0)<.05 && player.buffered.end(0)>.8);
-  }
-  return {render,resize,openingReady,suspend,pause,prepareFlight,beginFlight,endFlight,elapsed,sample,ready:()=>Boolean(presented)};
+  return {render,suspend,pause,prepareFlight,beginFlight,endFlight,elapsed,sample,ready:()=>Boolean(front) && !failed};
 }

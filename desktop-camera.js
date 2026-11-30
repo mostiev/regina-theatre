@@ -1,7 +1,7 @@
 // The living paintings meet the original film at the entrance and exit of each room.
 function createDesktopCamera() {
   const ensemble=createDesktopEnsemble();
-  let painted=-1, details=false, retireTimer=0, previousView=0;
+  let painted=-1, details=false, retireTimer=0;
   const ready=scenes.map(({image})=>image.complete && image.naturalWidth>1);
   scenes.forEach(({image},i)=>{
     image.addEventListener('load',()=>{ready[i]=image.naturalWidth>1;schedule();});
@@ -12,14 +12,8 @@ function createDesktopCamera() {
     const pair=Math.min(scenes.length-2,Math.floor(view));
     const fraction=view-pair;
     const nearest=Math.round(view);
-    if (!flight && !reduced.matches && !navigator.connection?.saveData &&
-        fraction>.24 && fraction<.76 && view!==previousView) {
-      // Decode the next full-size painting while the opaque doorway is in view.
-      const upcoming=view>previousView ? pair+1 : pair;
-      loadPainting(scenes[upcoming],'low');
-      ensemble.prepare(upcoming);
-    }
-    previousView=view;
+    // During travel the single native film includes the room on each side
+    // of a cut. Decode and stage a large living painting only when landing.
     if (theatreFilm.render(pair,fraction,ready[nearest])) {
       if (details && !retireTimer) {
         // Release the preceding ambient decoder after the compositor has
@@ -89,7 +83,6 @@ function createDesktopEnsemble() {
     const track={name,viewport,crop,video,index:-1,used:false,starting:false,failed:false};
     video.addEventListener('loadeddata',schedule);
     video.addEventListener('playing',schedule);
-    video.addEventListener('pause',()=>{if (track.used && !document.hidden) schedule();});
     video.addEventListener('error',()=>{track.failed=true;schedule();});
     return track;
   });
@@ -137,7 +130,6 @@ function createDesktopEnsemble() {
       const visible=track.used && video.readyState>=2 && !track.failed;
       const visibility=visible ? 'visible' : 'hidden';
       if (viewport.style.visibility!==visibility) viewport.style.visibility=visibility;
-      if (!track.used && !video.paused) video.pause();
       if (track.used && !track.failed && video.paused && !track.starting && video.hasAttribute('src')) {
         track.starting=true;
         video.play().catch(error=>{

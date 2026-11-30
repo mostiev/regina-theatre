@@ -130,7 +130,8 @@ main {overflow-x:clip}
   .portrait-room:not([hidden]) {display:grid;place-items:center;position:absolute;inset:0;overflow:hidden}
   .portrait-painting {position:relative;flex:none;width:100%;height:max(100%,216.67vw);background:url("assets/theatre/auditorium-portrait.webp") center/100% 100%;grid-area:1/1}
   .portrait-room {grid-template:100% / 100%}
-  .film-world .shade {background:linear-gradient(180deg,#10131599,transparent 10%,transparent 60%,#100c1680 91%,#100c16aa)}
+  .portrait-room:not([hidden]) ~ .shade {background:transparent}
+  .portrait-room::after {content:"";position:absolute;inset:0;background:linear-gradient(180deg,#10131599,transparent 10%,transparent 60%,#100c1680 91%,#100c16aa)}
   .titles:has(.title:first-child.current) {top:62%;left:6vw;max-width:88vw;text-shadow:0 1px 5px #171214,0 1px 16px #100910}
   .titles .title:first-child .joy-line {display:block;white-space:nowrap}
   .titles .title:first-child h1 {max-width:10ch;font-size:clamp(2.4rem,9.6vw,4rem)}
@@ -403,10 +404,10 @@ html:has(.reel-player[open]) {overflow:hidden}
 }
 
 .theatre-film {position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none;opacity:0;will-change:opacity;transition:opacity .14s linear}
-.theatre-film > :is(video,canvas) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center}
+.theatre-film > video {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center}
 .theatre-film > [hidden] {display:none}
 @media (max-width:650px) and (orientation:portrait) {
-  .theatre-film > :is(video,canvas) {object-position:center}
+  .theatre-film > video {object-position:center}
   .film-world .shade {z-index:4}
 }
 @media (prefers-reduced-motion:reduce) {
@@ -420,11 +421,8 @@ html:has(.reel-player[open]) {overflow:hidden}
 }
 
 @media (max-width:650px) and (orientation:portrait) and (max-aspect-ratio:6/13) {
-  .theatre-film > :is(video,canvas) {object-fit:contain}
-  /* Align the live painting and the film on a tall screen, including the margins. */
-  .portrait-room .portrait-painting {height:216.666667vw}
-  .portrait-base .portrait-backdrop {background-size:100% 216.666667vw}
-  .film-world.portrait-base,.theatre-film {background:linear-gradient(#241e23,#382922)}
+  .theatre-film > video {object-fit:contain}
+  .theatre-film {background:linear-gradient(#241e23,#382922)}
 }
 
 /* Give a cold Afisha click a quiet loading cue in the link itself. */
@@ -435,57 +433,4 @@ html:has(.reel-player[open]) {overflow:hidden}
     transform-origin:left;animation:afisha-loading 1s ease-in-out infinite alternate;
   }
   @keyframes afisha-loading {from{transform:scaleX(.18)}to{transform:scaleX(1)}}
-}
-
-
-@media (prefers-reduced-motion:no-preference) {
-  .chapter-window:has(+ :is(#programs,#events,#shop,.finale)) {min-height:95svh}
-}
-.theatre-film {transition:none}
-
-
-/* The film sets the viewpoint; these feathered pieces of that exact frame
-   move on their own clock, including when the trackpad is still. */
-.motion-aperture,.motion-patch {position:absolute;pointer-events:none}
-.motion-aperture {overflow:hidden}
-.motion-patch {overflow:hidden;mask-image:radial-gradient(ellipse closest-side,#000 48%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse closest-side,#000 48%,transparent 100%)}
-.motion-patch canvas {display:block;width:100%;height:100%;transform-origin:50% 10%}
-.motion-patch[data-kind=cloud] canvas {animation:passage-cloud 5.6s ease-in-out -2s infinite alternate}
-.motion-patch:is([data-kind=linen],[data-kind=velvet]) canvas {animation:passage-fabric 3.7s ease-in-out -1.2s infinite alternate}
-.motion-patch:is([data-kind=gown],[data-kind=puppet]) canvas {animation:passage-swing 2.9s ease-in-out -1.7s infinite alternate}
-.motion-patch[data-kind=leaves] canvas {animation:passage-leaves 3.2s ease-in-out -1s infinite alternate}
-.motion-patch[data-kind=lamp] canvas {animation:passage-lamps 3.4s ease-in-out -.8s infinite}
-.motion-patch[data-kind=sun] canvas {animation:passage-light 4.8s ease-in-out -1.9s infinite alternate}
-@keyframes passage-cloud {from{transform:translateX(-2.8%)}to{transform:translateX(2.8%)}}
-@keyframes passage-fabric {from{transform:skewX(-1.35deg) translateX(-.5%)}to{transform:skewX(1.35deg) translateX(.5%)}}
-@keyframes passage-swing {from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
-@keyframes passage-leaves {from{transform:rotate(-1.3deg) skewX(-.7deg)}to{transform:rotate(1.3deg) skewX(.7deg)}}
-@keyframes passage-lamps {0%,100%{filter:brightness(.94)}32%{filter:brightness(1.16)}44%{filter:brightness(.99)}55%{filter:brightness(1.10)}}
-@keyframes passage-light {from{filter:brightness(.94)}to{filter:brightness(1.13)}}
-@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference) {
-  .journey {height:460svh}
-  .chapter-window:has(+ :is(#programs,#events,#shop,.finale)) {min-height:175svh}
-}
-
-.entrance {display:none}
-:is(.opening,.curtain-opening) .entrance {
-  position:fixed;inset:0;z-index:99;display:grid;place-items:center;overflow:hidden;
-  pointer-events:none;color:#f7eedc;isolation:isolate;
-  --velvet:url("assets/theatre/curtain/entry-wide.webp");
-}
-.entrance::before,.entrance::after {
-  content:"";position:absolute;inset:0;z-index:-1;background:#361622 var(--velvet) center/cover;
-  transition:transform .35s cubic-bezier(.55,0,.4,1);
-}
-.entrance::before {clip-path:inset(0 50% 0 0)}
-.entrance::after {clip-path:inset(0 0 0 50%)}
-.entrance span {font:italic clamp(1.45rem,3vw,2.4rem)/1.3 Georgia,serif;text-shadow:0 2px 14px #210815}
-.curtain-opening .entrance::before {transform:translateX(-51%)}
-.curtain-opening .entrance::after {transform:translateX(51%)}
-.curtain-opening .entrance span {opacity:0;transition:opacity .14s}
-@media(max-width:650px) and (orientation:portrait) {
-  :is(.opening,.curtain-opening) .entrance {--velvet:url("assets/theatre/curtain/entry-tall.webp")}
-}
-@media(prefers-reduced-motion:reduce) {
-  .curtain-opening .entrance {display:none}
 }

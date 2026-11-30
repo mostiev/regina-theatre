@@ -163,15 +163,9 @@ const desktopCamera = createDesktopCamera();
 let paintingHeightRatio;
 const clamp = n => Math.max(0, Math.min(1,n));
 const smooth = n => n*n*(3-2*n);
-let positions = [], departures = [], introEnd, camera, previousTime = 0, frame = 0, activeTitle = -1;
+let positions = [], introEnd, camera, previousTime = 0, frame = 0, activeTitle = -1;
 function schedule() {
-  if (!frame) frame=requestAnimationFrame(now=>{
-    paint(now);
-    if (entranceClass.contains('opening') && theatreFilm.openingReady()) {
-      const hall=portraitLayout.matches ? preparedPortraits.get(0)?.ready : scenes[0].image.naturalWidth>1;
-      if (hall) openTheatre();
-    }
-  });
+  if (!frame) frame = requestAnimationFrame(paint);
 }
 function measure() {
   const height = stage.clientHeight;
@@ -182,14 +176,7 @@ function measure() {
     const y = document.querySelector(stop[2]).offsetTop-height*.25;
     positions.push(Math.max(positions.at(-1)+1, Math.min(bottom,y)));
   }
-  departures=positions.slice(0,-1).map((start,i)=>{
-    const next=stops[i+1][2] && document.querySelector(stops[i+1][2]);
-    const gap=next?.previousElementSibling;
-    if (i<3 || !gap?.classList.contains('chapter-window')) return start;
-    return Math.max(start,Math.min(positions[i+1]-1,gap.offsetTop-height*.25));
-  });
-  theatreFilm.resize(world.clientWidth,world.clientHeight);
-  paintingHeightRatio = world.clientWidth*(13/6)/world.clientHeight;
+  paintingHeightRatio = Math.max(1, world.clientWidth*2.1667/world.clientHeight);
   if (!portraitLayout.matches) {
     const width = world.clientWidth, height = world.clientHeight;
     for (const [index,scene] of scenes.entries()) {
@@ -199,8 +186,7 @@ function measure() {
       const [left,top,right,bottom] = landscapeDetails[index];
       const x = left*artWidth, y = top*artHeight;
       const w = (right-left)*artWidth, h = (bottom-top)*artHeight;
-      // The horizontal take and the living detail layers share a 16:9 aperture.
-      const scale = Math.max(width/Math.min(artWidth,artHeight*16/9),height/artHeight);
+      const scale = Math.max(width/artWidth,height/artHeight);
       scene.artLeft=(width-artWidth*scale)*.65;
       scene.artTop=(height-artHeight*scale)*.5;
       Object.assign(scene.image.style,{left:scene.artLeft+'px',top:scene.artTop+'px',
@@ -338,14 +324,57 @@ function hideRoom(room, hidden) {
 }
 
 // Keep the painted doorway in place until the next room can actually be drawn.
-let lastPortrait, portraitPair = -1, portraitCovered=false;
-let portraitRetireTimer=0;
-// Reading a chapter holds its living painting. The whole camera take fits
-// in the open space before the next chapter, in either scroll direction.
-function scenePosition(y) {
-  const index=Math.min(stops.length-2,Math.floor(routePosition(y)));
-  const start=departures[index],end=positions[index+1];
-  return index+clamp((y-start)/(end-start));
+let portraitPosition, lastPortrait, portraitPair = -1, portraitCovered=false;
+function portraitView(target, elapsed) {
+  if (portraitPosition === undefined || reduced.matches) portraitPosition = target;
+  const distance = target - portraitPosition;
+  if (!distance) return target;
+  const limit = elapsed*Math.max(.00165,Math.abs(distance)/150);
+  const next = portraitPosition + Math.sign(distance)*Math.min(Math.abs(distance),limit);
+  const incoming = preparePortrait(distance > 0 ? Math.ceil(next) : Math.floor(next));
+  if (!incoming.ready && !(incoming.retryAt && incoming.attempts >= 3)) {
+    return portraitPosition;
+  }
+  portraitPosition = next;
+  if (portraitPosition !== target) schedule();
+  return portraitPosition;
+}
+
+let lastRawPosition, lastScrollDirection, turnUntil = 0;
+let movingTarget = 0;
+let restTarget = null;
+let resumeAnchor = null;
+let settleTimer;
+
+function cameraTarget(raw, now) {
+  if (raw !== lastRawPosition) {
+    const jump = lastRawPosition === undefined || Math.abs(raw-lastRawPosition)>1;
+    const direction = Math.sign(raw-lastRawPosition);
+    const reversing = !jump && direction!==lastScrollDirection;
+    if (reversing) turnUntil=now+180;
+    if (jump) resumeAnchor=null;
+    else if (restTarget!==null || (reversing && (raw-camera)*direction<0)) {
+      // Release the previous visual offset over time. Repeated small reversals
+      // must always converge back to the actual page position.
+      resumeAnchor={time:now,offset:camera-lastRawPosition};
+    }
+    lastRawPosition=raw;
+    lastScrollDirection=direction;
+    movingTarget=raw;
+    restTarget=null;
+    clearTimeout(settleTimer);
+    settleTimer=setTimeout(() => {
+      resumeAnchor=null;
+      restTarget=Math.round(movingTarget);
+      schedule();
+    },260);
+  }
+  if (restTarget!==null) return restTarget;
+  if (!resumeAnchor) return movingTarget;
+  const remaining=clamp(1-(now-resumeAnchor.time)/160);
+  if (!remaining) { resumeAnchor=null; return movingTarget; }
+  schedule();
+  return Math.max(0,Math.min(stops.length-1,movingTarget+resumeAnchor.offset*smooth(remaining)));
 }
 
 function routePosition(y) {
@@ -366,6 +395,9 @@ function interruptFlight(event) {
       event.target.closest?.('a[href^="#"]')?.hash===flight.hash) return;
   theatreFilm.endFlight();
   flight = null;
+  lastRawPosition = undefined;
+  restTarget = null;
+  resumeAnchor = null;
   schedule();
 }
 
@@ -382,8 +414,10 @@ document.addEventListener('click', event => {
   const y = stop >= 0 ? positions[stop] : Math.max(0,Math.min(document.documentElement.scrollHeight-innerHeight,
     scrollY + destination.getBoundingClientRect().top - padding));
   const start = routePosition(scrollY), end = routePosition(y);
+  clearTimeout(settleTimer);
+  restTarget = resumeAnchor = null;
   const secondsPerRoom = portraitLayout.matches ? 1 : 1.45;
-  flight = {start, end, cameraStart:camera ?? scenePosition(scrollY),cameraEnd:scenePosition(y),elapsed:0,
+  flight = {start, end, cameraStart:camera ?? start, elapsed:0,
     duration:Math.min(8200,Math.max(450,Math.abs(end-start)*secondsPerRoom*1000)), destination, trigger:link, hash:link.hash};
   const landing=Math.max(0,Math.min(stops.length-1,Math.round(end)));
   if (portraitLayout.matches) preparePortrait(landing,'low');
@@ -507,6 +541,28 @@ function releaseDistantMedia(room) {
     });
   },350);
 }
+// Trackpads can deliver several pixels at once. Spread each small packet
+// across display refreshes, and finish at its exact position on release.
+let manualSample;
+function desktopPosition(raw,now,direct) {
+  if (!manualSample || direct || Math.abs(raw-manualSample.to)>1) {
+    manualSample={from:raw,to:raw,start:now,duration:1};
+    return raw;
+  }
+  function position() {
+    const t=clamp((now-manualSample.start)/manualSample.duration);
+    if (t===1) return manualSample.to;
+    return manualSample.from+(manualSample.to-manualSample.from)*t*(2-t);
+  }
+  if (raw!==manualSample.to) {
+    const gap=now-manualSample.start;
+    const duration=gap>80 ? 24 : Math.max(16,Math.min(42,gap*1.15));
+    manualSample={from:position(),to:raw,start:now-3,duration};
+  }
+  const view=position();
+  if (view!==raw) schedule();
+  return view;
+}
 function paint(now) {
   frame=0;
   if (document.hidden) return;
@@ -518,7 +574,7 @@ function paint(now) {
     const position = flight.start+(flight.end-flight.start)*eased;
     labelScroll = routeOffset(position);
     scrollTo(0,labelScroll);
-    camera = Math.min(stops.length-1,flight.cameraStart+(flight.cameraEnd-flight.cameraStart)*eased);
+    camera = Math.min(stops.length-1,flight.cameraStart+(Math.min(stops.length-1,flight.end)-flight.cameraStart)*eased);
     if (progress < 1) schedule();
     else {
       if (location.hash !== flight.hash) history.pushState(null,'',flight.hash);
@@ -526,44 +582,51 @@ function paint(now) {
       flight.destination.focus({preventScroll:true});
       theatreFilm.endFlight();
       flight = null;
+      lastRawPosition = undefined;
     }
   }
   if (!flight) labelScroll = startingAtEntrance ? 0 : scrollY;
-  previousTime=now;
-  if (!navigating) camera=scenePosition(labelScroll);
-  if (reduced.matches) camera=Math.round(camera);
+  const raw = Math.min(stops.length-1,routePosition(labelScroll));
   if (!portraitLayout.matches) {
+    previousTime=now;
+    camera=desktopPosition(raw,now,navigating || reduced.matches || startingAtEntrance);
     if (camera<1) prepareTicket(false);
     desktopCamera.render(camera);
     paintLabels(camera,camera-Math.floor(camera));
     return;
   }
-  const view=camera;
-
+  const target=flight ? camera : reduced.matches ? Math.round(raw) : cameraTarget(raw,now);
+  const elapsed=Math.min(60,Math.max(1,now-previousTime));
+  previousTime=now;
+  if(camera===undefined || reduced.matches) camera=target;
+  else {
+    const followTime = now<turnUntil ? 32 : 72;
+    const step = (target-camera)*(1-Math.exp(-elapsed/(restTarget===null ? followTime : 205)));
+    const normalSpeed = restTarget===null ? .00165 : .00058;
+    const limit = elapsed*Math.max(normalSpeed,Math.abs(target-camera)/150);
+    camera += Math.max(-limit, Math.min(limit,step));
+  }
+  if(Math.abs(camera-target)<.0004) camera=target;
+  const view=theatreFilm.ready() ? (portraitPosition=camera) : portraitView(camera,elapsed);
+  const moving=Boolean(flight) || camera!==target || view!==camera;
   const from=Math.min(stops.length-2,Math.floor(view));
   const fraction=clamp(view-from);
   const nearest=Math.round(view);
   if (theatreFilm.render(from,fraction,preparedPortraits.get(nearest)?.ready)) {
     if (!portraitCovered) {
-      portraitCovered=true;
-      portraitRetireTimer=setTimeout(()=>{
-        for (const scene of portraitFilms) if (scene.active) updateAmbient(scene,false);
-        portraitRetireTimer=0;
-      },160);
+      for (const scene of portraitFilms) if (scene.active) updateAmbient(scene,false);
       paintCurtain(false,0);
+      portraitCovered=true;
     }
     // Keep the landing painting ready behind the travelling shot.
     preparePortrait(nearest);
     paintLabels(view,fraction);
+    if (moving) schedule();
     return;
   }
-  if (portraitRetireTimer) {clearTimeout(portraitRetireTimer);portraitRetireTimer=0;}
   portraitCovered=false;
   if (nearest===0) prepareTicket(true);
-  // A frame from another corridor can still be in the decoder. Keep
-  // projecting the painted doorway at the real swipe position while it loads.
-  const liveRoom=fraction===0 || fraction===1;
-  paintCurtain(!liveRoom && !reduced.matches && from===0,view);
+  paintCurtain(!reduced.matches && from===0,view);
   if (portraitPair!==from) {
     portraitRooms.forEach((room,i) => room.classList.toggle('nearby',i===from || i===from+1));
     portraitPair=from;
@@ -574,7 +637,7 @@ function paint(now) {
   if (portraitBackdrop.hidden !== !needsBackup) portraitBackdrop.hidden = !needsBackup;
   const current = preparePortrait(nearest);
   if (current?.ready) {
-    if ((world.dataset.backdrop !== stops[nearest][0]) || !world.classList.contains('portrait-base')) {
+    if ((!moving && world.dataset.backdrop !== stops[nearest][0]) || !world.classList.contains('portrait-base')) {
       world.dataset.backdrop = stops[nearest][0];
       lastPortrait = current.image;
     }
@@ -582,9 +645,9 @@ function paint(now) {
     warmPortraits(nearest);
     if (fraction<.5) preparePortrait(nearest-1);
   }
-  paintPortraitRooms(liveRoom ? nearest : view);
+  paintPortraitRooms(view);
   paintLabels(view,fraction);
-
+  if(camera!==target) schedule();
 }
 
 const progressBar = stage.querySelector('.progress b');
@@ -604,7 +667,7 @@ function paintLabels(view,fraction) {
 
 addEventListener('scroll',schedule,{passive:true});
 portraitLayout.addEventListener('change',() => {
-  if (portraitRetireTimer) {clearTimeout(portraitRetireTimer);portraitRetireTimer=0;}
+  manualSample=undefined;
   portraitCovered=false;
   desktopCamera.reset();
   if (portraitLayout.matches) {
@@ -613,6 +676,7 @@ portraitLayout.addEventListener('change',() => {
     portraitPair = -1;
     world.classList.remove('portrait-base');
     portraitFilms.forEach(scene => updateAmbient(scene,false));
+    portraitPosition=undefined;
     paintCurtain(false,0);
   }
   measure();
