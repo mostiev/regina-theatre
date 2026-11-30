@@ -275,7 +275,12 @@ main {overflow-x:clip}
 }
 
 @media(max-width:650px) and (orientation:portrait){
-  .film-world .scene,.film-world .travel-frame {display:none}
+  .film-world .scene {display:none}
+  .film-world .travel-frame {inset:0;height:100%;display:block}
+  .travel-frame > :is(video,canvas) {
+    position:absolute;top:50%;width:100%;height:max(100%,216.666667vw);
+    transform:translateY(-50%);object-fit:fill;object-position:center
+  }
   .portrait-room.decoded.nearby {display:grid;place-items:center;position:absolute;inset:0;overflow:hidden;will-change:opacity}
   .portrait-room.decoded[hidden] {opacity:0!important;pointer-events:none}
   .portrait-painting > img {position:absolute;inset:0;width:100%;height:100%;z-index:-1;transform:translateZ(0)}

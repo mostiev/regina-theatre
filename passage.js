@@ -2,7 +2,7 @@
 // Each group starts with a keyframe and contains no reordered frames.
 const passageIndexes = new Map();
 let activePassage;
-function indexedPassage(name, onChange, root) {
+function indexedPassage(name, onChange, root, url, useRanges) {
   const canvas = document.createElement('canvas');
   canvas.width = 1364;
   canvas.height = 768;
@@ -11,6 +11,35 @@ function indexedPassage(name, onChange, root) {
   const state = {canvas, shown:-1, failed:false};
   let decoder, bytes, ends, group, loaded = 0, waitingFor = 0, next = -1, expected = -1, sequence = 0;
   let flushing = false, config;
+  // On a phone the first swipe can land anywhere in a take. Fetch around
+  // that frame instead of waiting for the entire preceding video to arrive.
+  const blocks = new Map();
+  let loadingBlock = false;
+  async function loadBlock(point) {
+    if (loadingBlock || !ends || state.failed || controller.signal.aborted) return;
+    const start = point-point%(group*4);
+    if (blocks.has(start)) return;
+    const offset = ends[start], end = ends[Math.min(start+group*4,ends.length-1)];
+    loadingBlock = true;
+    try {
+      const response = await fetch(url+'?block='+start,{signal:controller.signal,
+        headers:{Range:'bytes='+offset+'-'+(end-1)}});
+      if (!response.ok) throw Error(response.status);
+      const data = new Uint8Array(await response.arrayBuffer());
+      if (response.status===200 && data.length===ends.at(-1)) {
+        bytes=data;
+        loaded=data.length;
+      } else {
+        if (response.status!==206 || data.length!==end-offset) throw Error('Incomplete camera block');
+        blocks.set(start,{data,offset});
+        if (blocks.size>6) blocks.delete(blocks.keys().next().value);
+      }
+    } catch { failed(); }
+    finally {
+      loadingBlock=false;
+      if (!controller.signal.aborted) onChange();
+    }
+  }
   function failed() {
     if (controller.signal.aborted) return;
     state.failed = true;
@@ -30,7 +59,8 @@ function indexedPassage(name, onChange, root) {
     group = index.group;
     ends = [index.offset];
     for (const size of index.sizes) ends.push(ends.at(-1)+size);
-    const response = await fetch(root+'/'+name+'/passage.mp4',{signal:controller.signal});
+    if (useRanges) { loadBlock(0); return; }
+    const response = await fetch(url,{signal:controller.signal});
     if (!response.ok) throw Error(response.status);
     bytes = new Uint8Array(ends.at(-1));
     const reader = response.body.getReader();
@@ -72,8 +102,15 @@ function indexedPassage(name, onChange, root) {
     decoder.configure(config);
   }
   state.draw = point => {
-    if (!bytes) { waitingFor=1; return; }
-    if (loaded<ends[point+1]) { waitingFor=ends[point+1]; return; }
+    let source=bytes, offset=0;
+    if (useRanges && !source) {
+      const block=blocks.get(point-point%(group*4));
+      if (!block) {loadBlock(point); return;}
+      source=block.data;
+      offset=block.offset;
+    }
+    if (!source) { waitingFor=1; return; }
+    if (source===bytes && loaded<ends[point+1]) { waitingFor=ends[point+1]; return; }
     if (flushing || expected!==-1 || state.shown===point || state.failed) return;
     const key = point-point%group;
     const start = key;
@@ -83,7 +120,7 @@ function indexedPassage(name, onChange, root) {
       activate();
       for (let i=start;i<=point;i++) {
         decoder.decode(new EncodedVideoChunk({type:i===key?'key':'delta',timestamp:++sequence,
-          data:bytes.subarray(ends[i],ends[i+1])}));
+          data:source.subarray(ends[i]-offset,ends[i+1]-offset)}));
       }
       // Some hardware decoders buffer an entire short seek. Drain it before the
       // next request; following submissions always start with a keyframe.

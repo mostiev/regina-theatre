@@ -182,9 +182,12 @@ function measure() {
     const y = document.querySelector(stop[2]).offsetTop-height*.25;
     positions.push(Math.max(positions.at(-1)+1, Math.min(bottom,y)));
   }
-  const frameWidth = Math.max(world.clientWidth,world.clientHeight*16/9);
-  Object.assign(aperture.style,{width:frameWidth+'px',height:frameWidth*9/16+'px',
-    left:(world.clientWidth-frameWidth)*.65+'px',top:(world.clientHeight-frameWidth*9/16)*.5+'px'});
+  const portrait = portraitLayout.matches;
+  const ratio = portrait ? 852/1846 : 16/9;
+  const frameWidth = portrait ? world.clientWidth : Math.max(world.clientWidth,world.clientHeight*ratio);
+  const frameHeight = portrait ? Math.max(world.clientHeight,frameWidth/ratio) : frameWidth/ratio;
+  Object.assign(aperture.style,{width:frameWidth+'px',height:frameHeight+'px',
+    left:(world.clientWidth-frameWidth)*.65+'px',top:(world.clientHeight-frameHeight)*.5+'px'});
   paintingHeightRatio = Math.max(1, world.clientWidth*2.1667/world.clientHeight);
   if (!portraitLayout.matches) {
     const width = world.clientWidth, height = world.clientHeight;
@@ -215,24 +218,34 @@ function measure() {
 
 // The browser can fetch byte ranges and seek to nearby keyframes in either direction.
 const passages = new Map();
-function preparePassage(index) {
-  if (index < 0 || index >= moves.length || portraitLayout.matches) return;
-  if (passages.has(index)) return passages.get(index);
-  const root = 'assets/theatre/travel-hd';
-  if (window.VideoDecoder) {
-    const passage = {root,indexed:indexedPassage(moves[index],schedule,root)};
-    passages.set(index,passage);
-    return passage;
+function disposePassage(index,passage) {
+  passages.delete(index);
+  if (passage.indexed) passage.indexed.dispose();
+  else {
+    passage.video.removeAttribute('src');
+    passage.video.load();
   }
-  return nativePassage(index,root);
 }
-function nativePassage(index,root) {
+function preparePassage(index) {
+  if (index < 0 || index >= moves.length) return;
+  if (passages.has(index)) return passages.get(index);
+  const portrait = portraitLayout.matches;
+  const root = portrait ? 'assets/theatre/scroll-cuts/tall' : 'assets/theatre/travel-hd';
+  const name = moves[index];
+  const url = root+'/'+name+(portrait ? '.mp4' : '/passage.mp4');
+  const passage = {url, lastFrame:portrait ? 212 : 141, fps:portrait ? 60 : 24};
+  passages.set(index,passage);
+  if (window.VideoDecoder) passage.indexed=indexedPassage(name,schedule,root,url,portrait);
+  else nativePassage(passage);
+  return passage;
+}
+function nativePassage(passage) {
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
   video.preload = 'auto';
-  const passage = {video, displayed:-1};
-  passages.set(index,passage);
+  passage.video = video;
+  passage.displayed = -1;
   function frameAvailable() {
     passage.displayed = video.currentTime;
     schedule();
@@ -240,8 +253,7 @@ function nativePassage(index,root) {
   video.addEventListener('loadeddata',frameAvailable);
   video.addEventListener('seeked',frameAvailable);
   video.addEventListener('error',schedule);
-  video.src = root+'/'+moves[index]+'/passage.mp4';
-  return passage;
+  video.src = passage.url;
 }
 
 // The viewpoint is scrubbed. The small painted details use their own clock.
@@ -258,7 +270,7 @@ const brushes = Array.from({length:2}, () => {
   return canvas.getContext('2d');
 });
 let previousSource, previousPoint;
-function showPassage(source,index,point,t,accuracy) {
+function showPassage(source,index,point,lastFrame,t,accuracy) {
   const opacity = smooth(clamp(Math.min(t,1-t)/.12))*accuracy;
   film.style.opacity = opacity;
   if (!opacity || point<0) return;
@@ -269,7 +281,7 @@ function showPassage(source,index,point,t,accuracy) {
   }
   previousSource=source;
   previousPoint=point;
-  const details=paintedMotion.paint(brushes,source,index,point/141);
+  const details=paintedMotion.paint(brushes,source,index,point/lastFrame,portraitLayout.matches);
   brushes.forEach(({canvas},i) => {
     const holder=canvas.parentElement;
     const cue=details.find(detail => detail.slot===i);
@@ -281,29 +293,30 @@ function showPassage(source,index,point,t,accuracy) {
   });
 }
 function renderPassage(index,t) {
-  let passage = preparePassage(index);
+  const passage = preparePassage(index);
   const indexed = passage.indexed;
   if (indexed && !indexed.failed) {
-    const point = Math.round(t*141);
+    const point = Math.round(t*passage.lastFrame);
     indexed.draw(point);
-    const accuracy = indexed.shown<0 ? 0 : clamp((24-Math.abs(point-indexed.shown))/12);
-    showPassage(indexed.canvas,index,indexed.shown,t,accuracy);
+    const accuracy = indexed.shown<0 ? 0 : clamp((.17-Math.abs(point-indexed.shown)/passage.lastFrame)/.085);
+    showPassage(indexed.canvas,index,indexed.shown,passage.lastFrame,t,accuracy);
     return;
   }
   if (indexed) {
     indexed.dispose();
-    passage = nativePassage(index,passage.root);
+    delete passage.indexed;
+    nativePassage(passage);
   }
   const {video,displayed} = passage;
   if (video.error || video.readyState<2 || !Number.isFinite(video.duration)) {
     film.style.opacity='0';
     return;
   }
-  const target = Math.min(video.duration-1/24,t*video.duration);
-  if (!video.seeking && Math.abs(video.currentTime-target) > 1/48) video.currentTime = target;
+  const target = Math.min(video.duration-1/passage.fps,t*video.duration);
+  if (!video.seeking && Math.abs(video.currentTime-target) > .5/passage.fps) video.currentTime = target;
   // If a seek is late, the two live sets already crossfade underneath it.
   const accuracy = clamp((.85-Math.abs(target-displayed))/.45);
-  showPassage(video,index,Math.round(Math.min(141,displayed*24)),t,accuracy);
+  showPassage(video,index,Math.round(Math.min(passage.lastFrame,displayed*passage.fps)),passage.lastFrame,t,accuracy);
 }
 
 const portraitRooms = [...world.querySelectorAll('.portrait-room')];
@@ -346,7 +359,7 @@ curtain.className = 'portrait-curtain';
 curtain.width = 352;
 curtain.height = 742;
 curtain.hidden = true;
-shade.before(curtain);
+film.before(curtain);
 const curtainContext = curtain.getContext('2d');
 let curtainSheets, curtainFrame = -1;
 function paintCurtain(enabled,progress) {
@@ -744,21 +757,16 @@ function paint(now) {
     updateAmbient(scene,active,ambientFile(scene));
   });
   for (const [index,passage] of passages) {
-    if (Math.abs(index-from)>1 || reduced.matches || portrait) {
-      passages.delete(index);
-      if (passage.indexed) passage.indexed.dispose();
-      else {
-        passage.video.removeAttribute('src');
-        passage.video.load();
-      }
+    if (Math.abs(index-from)>1 || reduced.matches) {
+      disposePassage(index,passage);
     }
   }
-  if (portrait || reduced.matches || fraction===0 || fraction===1) {
+  if (reduced.matches || fraction===0 || fraction===1) {
     film.style.opacity='0';
   } else {
     renderPassage(from,fraction);
   }
-  if (!portrait && !reduced.matches) {
+  if (!reduced.matches) {
     preparePassage(from);
     if (fraction>.65) preparePassage(from+1);
     if (fraction<.35 && from>0) preparePassage(from-1);
@@ -782,6 +790,9 @@ function paintLabels(view,fraction) {
 
 addEventListener('scroll',schedule,{passive:true});
 portraitLayout.addEventListener('change',() => {
+  passages.forEach((passage,index) => disposePassage(index,passage));
+  previousSource=undefined;
+  film.style.opacity='0';
   if (portraitLayout.matches) {
     for (const scene of scenes) { updateAmbient(scene,false); scene.staged=false; scene.layer.style.visibility='hidden'; }
   } else {
