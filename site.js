@@ -158,6 +158,7 @@ function loadPainting(scene, priority = 'auto') {
   image.src = full;
   image.decode().then(schedule).catch(() => {});
 }
+const theatreFilm=createTheatreFilm();
 const desktopCamera = createDesktopCamera();
 let paintingHeightRatio;
 const clamp = n => Math.max(0, Math.min(1,n));
@@ -178,7 +179,6 @@ function measure() {
   paintingHeightRatio = Math.max(1, world.clientWidth*2.1667/world.clientHeight);
   if (!portraitLayout.matches) {
     const width = world.clientWidth, height = world.clientHeight;
-    desktopCamera.resize(width,height);
     for (const [index,scene] of scenes.entries()) {
       const surface = scene.clouds || scene.video;
       const artWidth = 3840;
@@ -391,6 +391,7 @@ function routeOffset(position) {
 let flight = null;
 function interruptFlight() {
   if (!flight) return;
+  theatreFilm.endFlight();
   flight = null;
   lastRawPosition = undefined;
   restTarget = null;
@@ -415,8 +416,12 @@ document.addEventListener('click', event => {
   const secondsPerRoom = portraitLayout.matches ? 1 : 1.45;
   flight = {start, end, cameraStart:camera ?? start, elapsed:0,
     duration:Math.min(8200,Math.max(450,Math.abs(end-start)*secondsPerRoom*1000)), destination, hash:link.hash};
+  theatreFilm.beginFlight(flight);
   schedule();
 });
+for (const link of document.querySelectorAll('nav a[href="#events"]')) {
+  for (const type of ['pointerenter','focus']) link.addEventListener(type,theatreFilm.prepareFlight,{passive:true});
+}
 for (const type of ['wheel','touchstart','pointerdown','popstate']) {
   addEventListener(type,interruptFlight,{passive:true});
 }
@@ -549,9 +554,9 @@ function paint(now) {
   if (document.hidden) return;
   const navigating=Boolean(flight);
   if (flight) {
-    flight.elapsed += Math.max(0,Math.min(40,now-previousTime));
+    flight.elapsed=theatreFilm.elapsed(flight,flight.elapsed+Math.max(0,Math.min(40,now-previousTime)));
     const progress = clamp(flight.elapsed/flight.duration);
-    const eased = smooth(progress)+(portraitLayout.matches ? 0 : .12*progress*(1-progress)**2);
+    const eased = smooth(progress);
     const position = flight.start+(flight.end-flight.start)*eased;
     labelScroll = routeOffset(position);
     scrollTo(0,labelScroll);
@@ -561,6 +566,7 @@ function paint(now) {
       if (location.hash !== flight.hash) history.pushState(null,'',flight.hash);
       if (!flight.destination.hasAttribute('tabindex')) flight.destination.tabIndex = -1;
       flight.destination.focus({preventScroll:true});
+      theatreFilm.endFlight();
       flight = null;
       lastRawPosition = undefined;
     }

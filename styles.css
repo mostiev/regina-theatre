@@ -381,13 +381,6 @@ html:has(.reel-player[open]) {overflow:hidden}
 }
 @media(prefers-reduced-motion:reduce){.entrance-clouds{display:none}}
 
-.portal-plate {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
-.portal-plate.velvet {left:-10%;width:120%}
-.portal-plate[hidden] {display:none}
-@media (min-width:651px), (orientation:landscape) {
-  .portal-plate:not([hidden]) {will-change:transform}
-}
-
 .ensemble-source {position:absolute;top:0;left:0;pointer-events:none}
 .ensemble-crop {position:absolute;top:0;left:0;transform-origin:0 0}
 
@@ -395,10 +388,8 @@ html:has(.reel-player[open]) {overflow:hidden}
   .film-world .scene {display:contents;opacity:1;visibility:hidden}
   .film-world .first {visibility:visible}
   .scene > img,.scene > picture > img,.scene > .ambient-film,
-  .scene > .entrance-clouds,.scene > .theatre-ticket,.portal-plate {transform-origin:0 0}
-  .scene.prepared > img,.scene.prepared > picture > img {will-change:transform}
+  .scene > .entrance-clouds,.scene > .theatre-ticket {transform-origin:0 0}
   .theatre-ticket.wide {z-index:auto}
-  .portal-plate {z-index:3}
   .film-world .shade {z-index:4}
 }
 .ensemble-window {position:absolute;overflow:hidden;visibility:hidden;transform-origin:0 0;pointer-events:none}
@@ -410,4 +401,11 @@ html:has(.reel-player[open]) {overflow:hidden}
 }
 @media (min-width:651px), (orientation:landscape) {
   .film-world .scene > img,.film-world .scene > picture > img {object-fit:fill}
+}
+
+.theatre-film {position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none;opacity:0;will-change:opacity;transition:opacity .14s linear}
+.theatre-film > video {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center}
+.theatre-film > [hidden] {display:none}
+@media (max-width:650px) and (orientation:portrait),(prefers-reduced-motion:reduce) {
+  .theatre-film {display:none}
 }
