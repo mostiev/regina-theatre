@@ -406,6 +406,21 @@ html:has(.reel-player[open]) {overflow:hidden}
 .theatre-film {position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none;opacity:0;will-change:opacity;transition:opacity .14s linear}
 .theatre-film > video {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center}
 .theatre-film > [hidden] {display:none}
-@media (max-width:650px) and (orientation:portrait),(prefers-reduced-motion:reduce) {
+@media (max-width:650px) and (orientation:portrait) {
+  .theatre-film > video {object-position:center}
+  .film-world .shade {z-index:4}
+}
+@media (prefers-reduced-motion:reduce) {
   .theatre-film {display:none}
+}
+
+/* Cache the text and its soft shadows independently from the moving picture. */
+@media (prefers-reduced-motion:no-preference) {
+  .film-world,.film-world .shade,.stage,.stage-foot,.block,.biography-portrait,footer {transform:translateZ(0)}
+  .film-world,.theatre-film {contain:strict}
+}
+
+@media (max-width:650px) and (orientation:portrait) and (max-aspect-ratio:6/13) {
+  .theatre-film > video {object-fit:contain}
+  .theatre-film {background:linear-gradient(#241e23,#382922)}
 }

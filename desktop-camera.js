@@ -1,7 +1,7 @@
 // The living paintings meet the original film at the entrance and exit of each room.
 function createDesktopCamera() {
   const ensemble=createDesktopEnsemble();
-  let painted=-1, details=false;
+  let painted=-1, details=false, retireTimer=0;
   const ready=scenes.map(({image})=>image.complete && image.naturalWidth>1);
   scenes.forEach(({image},i)=>{
     image.addEventListener('load',()=>{ready[i]=image.naturalWidth>1;schedule();});
@@ -15,15 +15,25 @@ function createDesktopCamera() {
     // During travel the single native film includes the room on each side
     // of a cut. Decode and stage a large living painting only when landing.
     if (theatreFilm.render(pair,fraction,ready[nearest])) {
-      if (details) {ensemble.suspend();updateAmbient(scenes[painted],false);details=false;}
+      if (details && !retireTimer) {
+        // Release the preceding ambient decoder after the compositor has
+        // finished bringing the camera film in above its first frame.
+        retireTimer=setTimeout(()=>{
+          retireTimer=0;
+          ensemble.suspend();
+          if (painted>=0) updateAmbient(scenes[painted],false);
+          details=false;
+        },200);
+      }
       return;
     }
+    if (retireTimer) {clearTimeout(retireTimer);retireTimer=0;}
     loadPainting(scenes[nearest],'high');
     const index=ready[nearest] ? nearest : (painted>=0 ? painted : 0);
     if (painted!==index) {
       if (painted>=0) {
         const last=scenes[painted];
-        last.layer.style.visibility='hidden';
+        if (painted!==0) last.layer.style.visibility='hidden';
         updateAmbient(last,false);
       }
       scenes[index].layer.style.visibility='visible';
@@ -34,7 +44,7 @@ function createDesktopCamera() {
     const show=!reduced.matches && ready[index];
     if (!show && !details) return;
     const scene=scenes[index];
-    ensemble.prepare();
+    ensemble.prepare(index);
     ensemble.begin(index);
     const shared=ensemble.show(index,show);
     if (!shared || index===0) updateAmbient(scene,show && (!shared || !ensemble.ready(index)),ambientFile(scene));
@@ -42,6 +52,7 @@ function createDesktopCamera() {
     details=show;
   }
   function reset() {
+    clearTimeout(retireTimer);retireTimer=0;
     if (painted>=0) scenes[painted].layer.style.visibility='hidden';
     painted=-1;details=false;
     ensemble.suspend();
@@ -75,12 +86,10 @@ function createDesktopEnsemble() {
     video.addEventListener('error',()=>{track.failed=true;schedule();});
     return track;
   });
-  let prepared=false;
-  function prepare() {
-    if (prepared || reduced.matches) return;
-    prepared=true;
-    for (const {name,video,failed} of tracks) {
-      if (!failed && !video.hasAttribute('src')) video.src='assets/theatre/cinema/desktop-'+name+'.mp4';
+  function prepare(index) {
+    const {name,video,failed}=tracks[index%2];
+    if (!reduced.matches && !failed && !video.hasAttribute('src')) {
+      video.src='assets/theatre/cinema/desktop-'+name+'.mp4';
     }
   }
   function begin(pair) {

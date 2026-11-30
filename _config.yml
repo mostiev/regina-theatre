@@ -1,0 +1,4 @@
+# Source frames for previous camera experiments stay in Git. The live player
+# streams the finished films, so Pages does not need the old JPEG atlas.
+exclude:
+  - assets/theatre/travel
