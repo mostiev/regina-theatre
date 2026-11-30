@@ -69,13 +69,17 @@ function createTheatreFilm() {
       }).catch(()=>{clearTimeout(guard);stop();});
     },{once:true});
     video.addEventListener('seeked',()=>{
-      if (s!==front) s.frameTime=video.currentTime;
+      if (!video.requestVideoFrameCallback) s.frameTime=video.currentTime;
       schedule();
     });
     if (video.requestVideoFrameCallback) {
       const presented=(_,meta)=>{
         if (tracks.get(sign)!==s) return;
         s.frameTime=meta.mediaTime;
+        if (s.wake && !video.seeking && Math.abs(meta.mediaTime-video.currentTime)<.16) {
+          s.wake=false;
+          schedule();
+        }
         if (s===active && s!==front) schedule();
         video.requestVideoFrameCallback(presented);
       };
@@ -92,9 +96,23 @@ function createTheatreFilm() {
     const travelled=7*seconds/s.video.duration;
     return Math.max(0,Math.min(7,s.sign>0 ? travelled : 7-travelled));
   }
+  function startPlayback(s) {
+    const v=s.video;
+    if (!v.paused || s.starting || needsGesture) return;
+    s.starting=true;
+    v.play().catch(error=>{
+      if (error.name==='NotAllowedError') needsGesture=true;
+      else if (error.name!=='AbortError') failed=true;
+      schedule();
+    }).finally(()=>{s.starting=false;});
+  }
   function place(s,time,now) {
     if (s.video.seeking || now-s.lastSeek<70) return false;
     s.video.currentTime=Math.max(0,Math.min(s.video.duration-1/60,time));
+    if (s===active && s.video.requestVideoFrameCallback) {
+      s.wake=true;
+      s.wakeStarted=0;
+    }
     s.lastSeek=now;s.seeks++;
     return true;
   }
@@ -140,6 +158,8 @@ function createTheatreFilm() {
     const goal=(direction>0?view:7-view)*span;
     const error=goal-v.currentTime;
     const firstAlignment=next.align;
+    if (firstAlignment && v.requestVideoFrameCallback && next.frameTime!==null &&
+        Math.abs(goal-next.frameTime)>.10) {next.wake=true;next.wakeStarted=0;}
     if (!v.seeking && Math.abs(error)<=.05) next.align=false;
     // Follow distance rather than instantaneous wheel velocity. Trackpads send
     // bursts separated by quiet frames, even in a single continuous gesture.
@@ -150,9 +170,16 @@ function createTheatreFilm() {
       v.pause();
       if (place(next,goal,now)) next.align=false;
     } else if (needsGesture) {
+      next.wake=false;
       // Low Power Mode can require a tap for play(). A paused movie can still
       // present the requested original shot while waiting for that gesture.
       if (Math.abs(error)>1/45) place(next,goal,now);
+    } else if (next.wake && !v.seeking && v.readyState>=2) {
+      // Safari can finish a paused seek while still displaying the previous
+      // painting. Run the decoder until it actually presents its new frame.
+      if (!next.wakeStarted) next.wakeStarted=now;
+      startPlayback(next);
+      if (now-next.wakeStarted>500) next.wake=false;
     } else if (!v.seeking && v.readyState>=1) {
       if (!catchUp) {
         // Coast through the quiet spaces between trackpad packets. Brake
@@ -180,14 +207,7 @@ function createTheatreFilm() {
           try {v.playbackRate=rate;} catch {v.playbackRate=1;}
           next.lastTune=now;
         }
-        if (v.paused && !next.starting && !needsGesture) {
-          next.starting=true;
-          v.play().catch(error=>{
-            if (error.name==='NotAllowedError') needsGesture=true;
-            else if (error.name!=='AbortError') failed=true;
-            schedule();
-          }).finally(()=>{next.starting=false;});
-        }
+        startPlayback(next);
       }
     }
     if (!moving && !v.seeking && v.paused && !navigator.connection?.saveData) {
@@ -202,7 +222,7 @@ function createTheatreFilm() {
       if (front) front.video.style.opacity='0';
       v.style.opacity='1';front=next;
     }
-    if (moving || v.seeking || catchUp || !v.paused) schedule();
+    if (moving || v.seeking || next.wake || catchUp || !v.paused) schedule();
   }
   function unlock() {
     if (!active || !needsGesture || reduced.matches) return;
