@@ -1,149 +1,119 @@
-// One film strip serves both directions. Decode short, independently seekable
-// groups off the UI thread and retain only nearby frames in GPU memory.
-const strips = new Map();
-let contexts, root, names, manifest, target, decoder, decoding = false;
-let frames = new Map(), activeRoom, shown = -1, lastDirection = 1;
-let acceleration, stopped = false;
-let painted = [-1,-1];
-let singlePlane = false;
+// Each take has independent six-frame groups and no reordered frames.
+// Decode adjacent frames off the UI thread; both directions use the same pixels.
+let context, decoder, manifest, root, names, target, active=-1, shown=-1, busy=false;
+let direction=1, stopped=false;
+const frames=new Map();
+const blocks=new Map();
 
-function fail(reason) {
+function fail() {
   if (stopped) return;
-  stopped = true;
-  postMessage({type:'error',decoder:reason==='decoder'});
+  stopped=true;
+  postMessage({type:'error'});
   close();
 }
 
-function strip(index) {
-  if (strips.has(index)) return strips.get(index);
-  const promise = manifest.then(async indexData => {
-    const name = names[index];
-    const info = indexData[name];
-    const offsets = [info.offset];
-    for (const size of info.sizes) offsets.push(offsets.at(-1) + size);
-    const response = await fetch(root + '/' + name + '.mp4');
-    if (!response.ok) throw Error(response.status);
-    const bytes = new Uint8Array(offsets.at(-1));
-    let loaded = 0, needed = 0, resume, error;
-    const available = end => {
-      if (error) throw error;
-      if (loaded >= end) return;
-      needed = end;
-      return new Promise(resolve => { resume = resolve; });
-    };
-    (async () => {
-      try {
-        const reader = response.body.getReader();
-        for (;;) {
-          const {value,done} = await reader.read();
-          if (done) break;
-          bytes.set(value,loaded);
-          loaded += value.length;
-          if (resume && loaded>=needed) { resume(); resume=null; }
-        }
-        if (loaded!==bytes.length) throw Error('Incomplete film');
-      } catch (e) {
-        error = e;
-        resume?.();
-        fail();
-      }
-    })();
-    return {info, offsets, bytes, available};
-  });
-  strips.set(index,promise);
-  promise.catch(() => strips.delete(index));
-  return promise;
-}
-
-function openRoom(index, info) {
-  decoder?.close();
-  for (const frame of frames.values()) frame.close();
-  frames.clear();
-  painted = [-1,-1];
-  activeRoom = index;
-  shown = -1;
-  const description = Uint8Array.from(info.config.match(/../g), value => parseInt(value,16));
-  decoder = new VideoDecoder({
-    output(frame) { frames.set(Math.round(frame.timestamp*24/1e6),frame); },
-    error() { fail('decoder'); }
-  });
-  decoder.configure({codec:'avc1.' + info.config.slice(2,8), description,
-    optimizeForLatency:true, hardwareAcceleration:acceleration});
-}
-
-function present(point) {
-  if (shown === point || !frames.has(point) || (!singlePlane && !frames.has(point+1))) return;
-  for (const pose of singlePlane ? [point] : [point,point+1]) {
-    const slot = singlePlane ? 0 : pose%2;
-    if (painted[slot]===pose) continue;
-    contexts[slot].drawImage(frames.get(pose),0,0);
-    painted[slot]=pose;
+function block(index,point) {
+  const info=manifest[names[index]];
+  const start=point-point%24, end=Math.min(start+24,info.sizes.length);
+  const key=index+'/'+start;
+  if (!blocks.has(key)) {
+    const offset=info.offsets[start], last=info.offsets[end]-1;
+    const request=fetch(root+'/'+names[index]+'.mp4?block='+start,{
+      headers:{Range:'bytes='+offset+'-'+last}
+    }).then(async response=>{
+      if (!response.ok) throw Error(response.status);
+      const bytes=new Uint8Array(await response.arrayBuffer());
+      const data=response.status===206 ? bytes : bytes.subarray(offset,last+1);
+      if (data.length!==last-offset+1) throw Error('Incomplete camera frames');
+      return {data,offset};
+    });
+    blocks.set(key,request);
+    request.then(chunk=>{request.chunk=chunk;render();},()=>blocks.delete(key));
+    if (blocks.size>12) blocks.delete(blocks.keys().next().value);
   }
-  shown = point;
-  postMessage({type:'frame',index:activeRoom,point,singlePlane});
+  return blocks.get(key);
+}
+
+function openDecoder(index) {
+  if (decoder) decoder.close();
+  for (const f of frames.values()) f.close();
+  frames.clear();
+  active=index;shown=-1;
+  const info=manifest[names[index]];
+  const description=Uint8Array.from(info.config.match(/../g),b=>parseInt(b,16));
+  decoder=new VideoDecoder({
+    output(frame){frames.set(Math.round(frame.timestamp*60/1e6),frame);},
+    error:fail
+  });
+  decoder.configure({codec:'avc1.'+info.config.slice(2,8),description,optimizeForLatency:true});
+}
+
+function present() {
+  if (!target || target.index!==active || shown===target.point) return;
+  const frame=frames.get(target.point);
+  if (!frame) return;
+  context.drawImage(frame,0,0);
+  shown=target.point;
+  postMessage({type:'frame',index:active,point:shown});
 }
 
 async function render() {
-  if (decoding || !target || stopped) return;
-  decoding = true;
+  if (busy || !target || !manifest || stopped) return;
+  busy=true;
   try {
-    while (target && !stopped) {
-      const {index} = target;
-      const {info,offsets,bytes,available} = await strip(index);
-      if (target.index !== index) continue;
-      if (activeRoom !== index) openRoom(index,info);
-      const point = target.point;
-      const size = info.group;
-      const key = point - point % size;
-      present(point);
-      // Prime the adjoining group in the direction of actual travel. A reversal
-      // inside the retained window needs neither a seek nor a decoder restart.
-      const ahead = key + lastDirection * size;
-      const nextKey = point+1-(point+1)%size;
-      let group = ahead;
-      if (!singlePlane && !frames.has(point+1)) group = nextKey;
-      if (!frames.has(point)) group = key;
-      if (group < 0 || group >= info.sizes.length || frames.has(group)) break;
-      await available(offsets[Math.min(group+size,info.sizes.length)]);
-      if (stopped || target.index!==index || Math.abs(target.point-point)>=size) continue;
-      for (const [time,frame] of frames) {
-        if (Math.abs(time-time%size-key) <= size) continue;
-        frame.close();
-        frames.delete(time);
+    while (target) {
+      const {index,point}=target, info=manifest[names[index]], size=info.group;
+      if (index!==active) openDecoder(index);
+      present();
+      const key=point-point%size;
+      const ahead=key+direction*size;
+      const group=frames.has(point) ? ahead : key;
+      if (group<0 || group>=info.sizes.length || frames.has(group)) break;
+      const request=block(index,group);
+      if (!request.chunk) {request.catch(fail);break;}
+      const chunk=request.chunk;
+      for (const [k,frame] of frames) {
+        if (Math.abs(k-k%size-key)>size*2) {frame.close();frames.delete(k);}
       }
-      for (let i=group; i<Math.min(group+size,info.sizes.length); i++) {
-        decoder.decode(new EncodedVideoChunk({type:i===group?'key':'delta',timestamp:Math.round(i*1e6/24),duration:41667,
-          data:bytes.subarray(offsets[i],offsets[i+1])}));
+      for (let k=group;k<Math.min(group+size,info.sizes.length);k++) {
+        decoder.decode(new EncodedVideoChunk({type:k===group?'key':'delta',
+          timestamp:Math.round(k*1e6/60),duration:16667,
+          data:chunk.data.subarray(info.offsets[k]-chunk.offset,info.offsets[k+1]-chunk.offset)}));
       }
       await decoder.flush();
     }
-  } catch (error) { fail(error.name==='EncodingError' || error.name==='NotSupportedError' ? 'decoder' : null); }
-  finally { decoding = false; }
+  } catch {fail();}
+  finally {busy=false;}
 }
-onmessage = ({data}) => {
-  if (data.type === 'init') {
-    contexts = data.surfaces.map(canvas => canvas.getContext('2d',{alpha:false}));
-    if (contexts.some(ctx => !ctx) || typeof VideoDecoder === 'undefined') return fail();
-    root = data.root;
-    acceleration = data.acceleration;
-    names = data.names;
-    manifest = fetch(root + '/index.json').then(response => {
-      if (!response.ok) throw Error(response.status);
-      return response.json();
-    });
-    strip(0).catch(fail);
-  } else if (data.type === 'warm') {
-    strip(data.index).catch(() => {});
-  } else {
-    if (target && data.index === target.index && data.point !== target.point)
-      lastDirection = Math.sign(data.point-target.point);
-    if (data.singlePlane && !singlePlane) {
-      singlePlane=true;
-      shown=-1;
-      painted=[-1,-1];
+
+onmessage=async ({data})=>{
+  try {
+    if (data.type==='init') {
+      root=data.root;names=data.names;
+      context=data.surface.getContext('2d',{alpha:false,colorSpace:'srgb'});
+      if (!context || typeof VideoDecoder==='undefined') return fail();
+      const response=await fetch(root+'/index.json');
+      if (!response.ok) return fail();
+      manifest=await response.json();
+      for (const info of Object.values(manifest)) {
+        info.offsets=[info.offset];
+        for (const size of info.sizes) info.offsets.push(info.offsets.at(-1)+size);
+      }
+    } else if (data.type==='warm') {
+      if (manifest) block(data.index,data.point).catch(()=>{});
+      return;
+    } else {
+      if (target?.index===data.index && target.point!==data.point) direction=Math.sign(data.point-target.point);
+      target=data;
+      present();
     }
-    target = data;
-    if (data.index===activeRoom) present(data.point);
-    render();
-  }
+    if (manifest && target) {
+      // Start the current request even if a superseded one is on the network.
+      block(target.index,target.point).catch(fail);
+      const ahead=target.point+direction*18;
+      if (ahead>=0 && ahead<manifest[names[target.index]].sizes.length)
+        block(target.index,ahead).catch(()=>{});
+      render();
+    }
+  } catch {fail();}
 };

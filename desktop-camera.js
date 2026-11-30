@@ -8,7 +8,7 @@ function createDesktopCamera() {
     image.addEventListener('error',()=>{ready[i]=false;});
   });
 
-  function render(view,destination) {
+  function render(view) {
     const pair=Math.min(scenes.length-2,Math.floor(view));
     const fraction=view-pair;
     const nearest=Math.round(view);
@@ -16,10 +16,8 @@ function createDesktopCamera() {
         fraction>.24 && fraction<.76 && view!==previousView) {
       // Decode the next full-size painting while the opaque doorway is in view.
       const upcoming=view>previousView ? pair+1 : pair;
-      if (destination===undefined || upcoming===destination) {
-        loadPainting(scenes[upcoming],'low');
-        ensemble.prepare(upcoming);
-      }
+      loadPainting(scenes[upcoming],'low');
+      ensemble.prepare(upcoming);
     }
     previousView=view;
     if (theatreFilm.render(pair,fraction,ready[nearest])) {

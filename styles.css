@@ -403,10 +403,10 @@ html:has(.reel-player[open]) {overflow:hidden}
 }
 
 .theatre-film {position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none;opacity:0;will-change:opacity;transition:opacity .14s linear}
-.theatre-film > video {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center}
+.theatre-film > :is(video,canvas) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center}
 .theatre-film > [hidden] {display:none}
 @media (max-width:650px) and (orientation:portrait) {
-  .theatre-film > video {object-position:center}
+  .theatre-film > :is(video,canvas) {object-position:center}
   .film-world .shade {z-index:4}
 }
 @media (prefers-reduced-motion:reduce) {
@@ -420,7 +420,7 @@ html:has(.reel-player[open]) {overflow:hidden}
 }
 
 @media (max-width:650px) and (orientation:portrait) and (max-aspect-ratio:6/13) {
-  .theatre-film > video {object-fit:contain}
+  .theatre-film > :is(video,canvas) {object-fit:contain}
   /* Align the live painting and the film on a tall screen, including the margins. */
   .portrait-room .portrait-painting {height:216.666667vw}
   .portrait-base .portrait-backdrop {background-size:100% 216.666667vw}
@@ -436,3 +436,9 @@ html:has(.reel-player[open]) {overflow:hidden}
   }
   @keyframes afisha-loading {from{transform:scaleX(.18)}to{transform:scaleX(1)}}
 }
+
+
+@media (prefers-reduced-motion:no-preference) {
+  .chapter-window:has(+ :is(#programs,#events,#shop,.finale)) {min-height:95svh}
+}
+.theatre-film {transition:none}
