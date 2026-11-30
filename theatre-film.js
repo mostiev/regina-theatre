@@ -53,7 +53,7 @@ function createTheatreFilm() {
       }
       schedule();
     });
-    for (const event of ['loadedmetadata','loadeddata','playing','canplay']) video.addEventListener(event,schedule);
+    for (const event of ['loadedmetadata','loadeddata','playing','canplay','ended']) video.addEventListener(event,schedule);
     if (sign===1) video.addEventListener('loadeddata',()=>{
       if (front || desired!==0 || document.hidden || reduced.matches) return;
       // Opening the media pipeline is a one-off cost. Prime a silent frame
@@ -315,7 +315,10 @@ function createTheatreFilm() {
     // A long wheel flick can cross multiple chapters. Change gears only
     // across whole rooms, never in response to individual wheel packets.
     const distance=Math.abs(room-p.view);
-    if (distance<.008 || (v.ended && distance<.025)) {
+    // On WebKit the final presented-frame callback can precede the end
+    // by several frames. Treat the reel's ended event as the true endpoint.
+    const atEnd=v.ended && room===(sign>0 ? moves.length : 0);
+    if (distance<.008 || atEnd) {
       v.pause();
       p.view=p.origin=room;
       return room;
