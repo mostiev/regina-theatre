@@ -415,13 +415,14 @@ function startFilmCamera(software = false) {
   }
   try {
     const surfaces = canvases.map(canvas => canvas.transferControlToOffscreen());
-    const worker = state.worker = new Worker('camera-worker.js?v=film-flight');
+    const worker = state.worker = new Worker('camera-worker.js?v=film-planes');
     worker.onerror = fallback;
     worker.onmessage = ({data}) => {
       if (data.type === 'error') return fallback(data.decoder);
       state.index = data.index;
       state.shown = data.point;
       state.draws++;
+      if (data.singlePlane) state.canvases[1].hidden=true;
       schedule();
     };
     worker.postMessage({type:'init', surfaces, names:moves, acceleration:software ? 'prefer-software' : 'prefer-hardware',
@@ -435,17 +436,25 @@ function stopFilmCamera() {
   film.replaceChildren();
   film.style.opacity='0';
 }
-function paintFilmCamera(from, fraction) {
+function paintFilmCamera(from, fraction, now, moving) {
   const state = filmCamera;
   if (!state.request && fraction===0 && from===0) return false;
   if (state.shown!==null && film.firstChild !== state.canvases[0]) film.replaceChildren(...state.canvases);
+  // If this device repeatedly misses its display deadline, keep one full HD
+  // composite plane. The same film still runs in both directions at native resolution.
+  if (moving && fraction>.08 && fraction<.92) {
+    const delta=now-(state.lastTick ?? now);
+    if (delta>40 && delta<800) state.pressure=(state.pressure || 0)+1;
+    if (state.pressure>=2) state.singlePlane=true;
+  }
+  state.lastTick=now;
   const pose = fraction*141;
-  const point = Math.min(140,Math.floor(pose));
+  const point = state.singlePlane ? Math.round(pose) : Math.min(140,Math.floor(pose));
   const request = from + '/' + point;
   if (request !== state.request) {
     const direction = state.position === undefined || from+fraction >= state.position ? 1 : -1;
     state.position = from+fraction;
-    state.worker.postMessage({index:from,point});
+    state.worker.postMessage({index:from,point,singlePlane:state.singlePlane});
     state.request = request;
     const neighbour = from + direction;
     if ((direction>0 ? fraction>.30 : fraction<.70) && neighbour>=0 && neighbour<moves.length && state.warmed!==neighbour) {
@@ -455,7 +464,7 @@ function paintFilmCamera(from, fraction) {
   }
   // Interpolate adjacent painted frames at display refresh rate, including a slow drag.
   // Keeping alternate poses on separate planes avoids uploading both frames on every tick.
-  if (state.shown!==null) {
+  if (state.shown!==null && !state.canvases[1].hidden) {
     const mix = clamp((from-state.index)*141+pose-state.shown);
     state.canvases[1].style.opacity = String(state.shown%2 ? 1-mix : mix);
   }
@@ -870,7 +879,21 @@ function paintPortraitRooms(view) {
   });
 }
 
-let lastPaintedScene;
+let lastPaintedScene, lastMediaRoom=-1, mediaTrim;
+function releaseDistantMedia(room) {
+  if (lastMediaRoom===room) return;
+  lastMediaRoom=room;
+  clearTimeout(mediaTrim);
+  mediaTrim=setTimeout(() => {
+    scenes.forEach((scene,index) => {
+      const video=scene.video;
+      if (Math.abs(room-index)<2 || scene.active || !video?.hasAttribute('src')) return;
+      video.removeAttribute('src');
+      video.classList.remove('ready');
+      video.load();
+    });
+  },350);
+}
 function paint(now) {
   frame=0;
   if (document.hidden) return;
@@ -949,6 +972,7 @@ function paint(now) {
   const from=Math.min(stops.length-2,Math.floor(view));
   const fraction=clamp(view-from);
   const nearest = Math.round(view);
+  if (!portrait) releaseDistantMedia(nearest);
   if (nearest===0) prepareTicket(portrait);
   paintCurtain(portrait && !reduced.matches && from===0,view);
   if (portrait) {
@@ -974,7 +998,7 @@ function paint(now) {
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
   if (portrait) paintPortraitRooms(view);
-  const covered = useStrip ? paintFilmCamera(from,fraction) : manual && Number(scrubClip?.video.style.opacity)>.999;
+  const covered = useStrip ? paintFilmCamera(from,fraction,now,moving) : manual && Number(scrubClip?.video.style.opacity)>.999;
   const baseReady = !portrait && scenes[from].image.complete && scenes[from].image.naturalWidth>0;
   const nextReady = !portrait && scenes[from+1].image.complete && scenes[from+1].image.naturalWidth>0;
   if (!portrait && baseReady) lastPaintedScene = scenes[from];
@@ -1069,9 +1093,11 @@ document.addEventListener('visibilitychange',() => {
       if (scene.active) updateAmbient(scene,false);
     }
     if (scrubTime) hideScrollFilm();
+    stopFilmCamera();
     if (flight?.waitingForFilm) leaveAfisha();
     if (flight?.movie) afishaFilm.pause();
   } else {
+    startFilmCamera();
     previousTime=performance.now();
     if (flight?.movie) {
       flight.lastAdvance=previousTime;

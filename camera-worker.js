@@ -5,6 +5,7 @@ let contexts, root, names, manifest, target, decoder, decoding = false;
 let frames = new Map(), activeRoom, shown = -1, lastDirection = 1;
 let acceleration, stopped = false;
 let painted = [-1,-1];
+let singlePlane = false;
 
 function fail(reason) {
   if (stopped) return;
@@ -71,15 +72,15 @@ function openRoom(index, info) {
 }
 
 function present(point) {
-  if (shown === point || !frames.has(point) || !frames.has(point+1)) return;
-  for (const pose of [point,point+1]) {
-    const slot = pose%2;
+  if (shown === point || !frames.has(point) || (!singlePlane && !frames.has(point+1))) return;
+  for (const pose of singlePlane ? [point] : [point,point+1]) {
+    const slot = singlePlane ? 0 : pose%2;
     if (painted[slot]===pose) continue;
     contexts[slot].drawImage(frames.get(pose),0,0);
     painted[slot]=pose;
   }
   shown = point;
-  postMessage({type:'frame',index:activeRoom,point});
+  postMessage({type:'frame',index:activeRoom,point,singlePlane});
 }
 
 async function render() {
@@ -100,7 +101,7 @@ async function render() {
       const ahead = key + lastDirection * size;
       const nextKey = point+1-(point+1)%size;
       let group = ahead;
-      if (!frames.has(point+1)) group = nextKey;
+      if (!singlePlane && !frames.has(point+1)) group = nextKey;
       if (!frames.has(point)) group = key;
       if (group < 0 || group >= info.sizes.length || frames.has(group)) break;
       await available(offsets[Math.min(group+size,info.sizes.length)]);
@@ -136,6 +137,11 @@ onmessage = ({data}) => {
   } else {
     if (target && data.index === target.index && data.point !== target.point)
       lastDirection = Math.sign(data.point-target.point);
+    if (data.singlePlane && !singlePlane) {
+      singlePlane=true;
+      shown=-1;
+      painted=[-1,-1];
+    }
     target = data;
     if (data.index===activeRoom) present(data.point);
     render();
