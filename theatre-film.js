@@ -47,7 +47,7 @@ function createTheatreFilm() {
         s.frameTime=null;
         video.src=file+'.mp4?v=cinema3';
       } else {
-        failed=true;
+        s.failed=true;
       }
       schedule();
     });
@@ -102,7 +102,7 @@ function createTheatreFilm() {
     s.starting=true;
     v.play().catch(error=>{
       if (error.name==='NotAllowedError') needsGesture=true;
-      else if (error.name!=='AbortError') failed=true;
+      else if (error.name!=='AbortError') s.failed=true;
       schedule();
     }).finally(()=>{s.starting=false;});
   }
@@ -123,7 +123,12 @@ function createTheatreFilm() {
       fallback={v,index:-1};
       layer.prepend(v);
       v.addEventListener('loadeddata',schedule);v.addEventListener('seeked',schedule);
+    }
+    if (!fallback.on) {
       for (const s of tracks.values()) {s.video.pause();s.video.style.opacity='0';}
+      front=null;
+      fallback.on=true;
+      fallback.v.hidden=false;
     }
     const {v}=fallback;
     if (fallback.index!==index) {fallback.index=index;v.src='assets/theatre/film/'+moves[index]+'.mp4';}
@@ -152,6 +157,8 @@ function createTheatreFilm() {
       next.align=true;
       next.video.preload='auto';
     }
+    failed=Boolean(next.failed);
+    if (failed) return;
     const v=next.video;
     if (v.readyState<1 || !Number.isFinite(v.duration)) return;
     const span=v.duration/7;
@@ -308,8 +315,12 @@ function createTheatreFilm() {
     // If the dedicated flight buffers, expose the normal camera underneath.
     if (route && flightVideo.style.opacity!=='0') flightVideo.style.opacity='0';
     const now=performance.now();
-    if (!failed) follow(index+fraction,now);
-    const available=failed ? fallbackFrame(index,fraction) : Boolean(front);
+    follow(index+fraction,now);
+    if (!failed && front && fallback?.on) {
+      fallback.on=false;
+      fallback.v.hidden=true;
+    }
+    const available=failed || (fallback?.on && !front) ? fallbackFrame(index,fraction) : Boolean(front);
     const atRoom=Math.min(fraction,1-fraction)<.09;
     const view=index+fraction;
     const presented=front && roomAt(front,front.frameTime??front.video.currentTime);
