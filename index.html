@@ -15,9 +15,28 @@ if (startingAtEntrance) {
     });
   }, {once: true});
 }
+// A missed request must never keep the reader behind the curtain.
+const entranceClass=document.documentElement.classList;
+function openTheatre() {
+  if (!entranceClass.contains('opening')) return;
+  entranceClass.remove('opening');
+  entranceClass.add('curtain-opening');
+  try {sessionStorage.setItem('regina-entered','1');} catch {}
+  setTimeout(()=>entranceClass.remove('curtain-opening'),360);
+}
+if (!location.hash) {
+  let visited=false;
+  try {visited=sessionStorage.getItem('regina-entered')==='1';} catch {}
+  if (!visited) {
+    entranceClass.add('opening');
+    setTimeout(openTheatre,2600);
+    for (const type of ['keydown','wheel','touchstart','pointerdown'])
+      addEventListener(type,openTheatre,{once:true,passive:true,capture:true});
+  }
+}
 </script>
-<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=scroll-cuts-1"><script src="theatre-film.js?v=scroll-cuts-1" defer></script><script src="desktop-camera.js?v=scroll-cuts-1" defer></script><script src="site.js?v=scroll-cuts-1" defer></script></head>
-<body><div class="film-world" aria-hidden="true"><div class="scene first"><picture><source media="not ((max-width:650px) and (orientation:portrait))" srcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" sizes="max(100vw, 200vh)"><img alt="" decoding="async" fetchpriority="high" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></picture></div><div class="scene second"><img data-src="assets/theatre/retina/mirror.webp" alt=""></div><div class="scene third"><img data-src="assets/theatre/retina/sky.webp" alt=""></div>
+<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=stage-life-1"><script defer src="painted-motion.js?v=stage-life-1"></script><script src="theatre-film.js?v=stage-life-1" defer></script><script src="desktop-camera.js?v=stage-life-1" defer></script><script src="site.js?v=stage-life-1" defer></script></head>
+<body><div class="entrance" role="status"><span>Поднимаем занавес</span></div><div class="film-world" aria-hidden="true"><div class="scene first"><picture><source media="not ((max-width:650px) and (orientation:portrait))" srcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" sizes="max(100vw, 200vh)"><img alt="" decoding="async" fetchpriority="high" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></picture></div><div class="scene second"><img data-src="assets/theatre/retina/mirror.webp" alt=""></div><div class="scene third"><img data-src="assets/theatre/retina/sky.webp" alt=""></div>
 <div class="portrait-room portrait-hall"><div class="portrait-painting"></div></div>
 <div class="portrait-room portrait-mirror" hidden><div class="portrait-painting"></div></div>
 <div class="portrait-room portrait-sky" hidden><div class="portrait-painting"><span class="hanging-moon"></span></div></div>

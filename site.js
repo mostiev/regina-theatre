@@ -165,7 +165,13 @@ const clamp = n => Math.max(0, Math.min(1,n));
 const smooth = n => n*n*(3-2*n);
 let positions = [], departures = [], introEnd, camera, previousTime = 0, frame = 0, activeTitle = -1;
 function schedule() {
-  if (!frame) frame = requestAnimationFrame(paint);
+  if (!frame) frame=requestAnimationFrame(now=>{
+    paint(now);
+    if (entranceClass.contains('opening') && theatreFilm.openingReady()) {
+      const hall=portraitLayout.matches ? preparedPortraits.get(0)?.ready : scenes[0].image.naturalWidth>1;
+      if (hall) openTheatre();
+    }
+  });
 }
 function measure() {
   const height = stage.clientHeight;
@@ -182,6 +188,7 @@ function measure() {
     if (i<3 || !gap?.classList.contains('chapter-window')) return start;
     return Math.max(start,Math.min(positions[i+1]-1,gap.offsetTop-height*.25));
   });
+  theatreFilm.resize(world.clientWidth,world.clientHeight);
   paintingHeightRatio = world.clientWidth*(13/6)/world.clientHeight;
   if (!portraitLayout.matches) {
     const width = world.clientWidth, height = world.clientHeight;
@@ -553,7 +560,9 @@ function paint(now) {
   if (portraitRetireTimer) {clearTimeout(portraitRetireTimer);portraitRetireTimer=0;}
   portraitCovered=false;
   if (nearest===0) prepareTicket(true);
-  const liveRoom=theatreFilm.ready() && !flight;
+  // A frame from another corridor can still be in the decoder. Keep
+  // projecting the painted doorway at the real swipe position while it loads.
+  const liveRoom=fraction===0 || fraction===1;
   paintCurtain(!liveRoom && !reduced.matches && from===0,view);
   if (portraitPair!==from) {
     portraitRooms.forEach((room,i) => room.classList.toggle('nearby',i===from || i===from+1));

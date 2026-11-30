@@ -1,7 +1,8 @@
+importScripts('painted-motion.js?v=stage-life-1');
 // Each take has independent six-frame groups and no reordered frames.
 // Decode adjacent frames off the UI thread; both directions use the same pixels.
 let context, decoder, manifest, root, names, target, active=-1, shown=-1, busy=false;
-let direction=1, stopped=false;
+let direction=1, stopped=false, brushes, portrait, saveData, warmTimer, priming=false;
 const frames=new Map();
 const blocks=new Map();
 
@@ -34,6 +35,25 @@ function block(index,point) {
   return blocks.get(key);
 }
 
+// A reader can linger in a room for seconds. Use that time to cache both
+// the upcoming entrance and the reverse doorway, one range at a time.
+function warmFromRoom(index,point) {
+  clearTimeout(warmTimer);
+  if (!portrait || saveData || (point!==0 && point!==212)) return;
+  warmTimer=setTimeout(async ()=>{
+    const candidates=[];
+    const room=point===0 ? index : index+1;
+    for (let k=0;k<9;k++) {
+      if (room<names.length) candidates.push([room,k*24]);
+      if (room>0 && k<3) candidates.push([room-1,212-k*24]);
+    }
+    for (const [i,p] of candidates) {
+      if (target?.index!==index || target.point!==point || stopped) break;
+      try {await block(i,p);} catch {break;}
+    }
+  },240);
+}
+
 function openDecoder(index) {
   if (decoder) decoder.close();
   for (const f of frames.values()) f.close();
@@ -54,7 +74,8 @@ function present() {
   if (!frame) return;
   context.drawImage(frame,0,0);
   shown=target.point;
-  postMessage({type:'frame',index:active,point:shown});
+  const details=shown===0 || shown===212 ? [] : paintedMotion.paint(brushes,frame,portrait,active,shown);
+  postMessage({type:'frame',index:active,point:shown,details});
 }
 
 async function render() {
@@ -89,7 +110,8 @@ async function render() {
 onmessage=async ({data})=>{
   try {
     if (data.type==='init') {
-      root=data.root;names=data.names;
+      root=data.root;names=data.names;portrait=data.portrait;saveData=data.saveData;
+      brushes=data.brushes.map(c=>c.getContext('2d',{alpha:false,colorSpace:'srgb'}));
       context=data.surface.getContext('2d',{alpha:false,colorSpace:'srgb'});
       if (!context || typeof VideoDecoder==='undefined') return fail();
       const response=await fetch(root+'/index.json');
@@ -108,6 +130,12 @@ onmessage=async ({data})=>{
       present();
     }
     if (manifest && target) {
+      if (!priming && target.prime) {
+        priming=true;
+        const points=saveData ? [0] : [0,24,48];
+        Promise.all(points.map(p=>block(0,p))).then(()=>postMessage({type:'primed'}),()=>{});
+      }
+      warmFromRoom(target.index,target.point);
       // Start the current request even if a superseded one is on the network.
       block(target.index,target.point).catch(fail);
       const ahead=target.point+direction*18;

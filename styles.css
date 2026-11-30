@@ -442,3 +442,50 @@ html:has(.reel-player[open]) {overflow:hidden}
   .chapter-window:has(+ :is(#programs,#events,#shop,.finale)) {min-height:95svh}
 }
 .theatre-film {transition:none}
+
+
+/* The film sets the viewpoint; these feathered pieces of that exact frame
+   move on their own clock, including when the trackpad is still. */
+.motion-aperture,.motion-patch {position:absolute;pointer-events:none}
+.motion-aperture {overflow:hidden}
+.motion-patch {overflow:hidden;mask-image:radial-gradient(ellipse closest-side,#000 48%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse closest-side,#000 48%,transparent 100%)}
+.motion-patch canvas {display:block;width:100%;height:100%;transform-origin:50% 10%}
+.motion-patch[data-kind=cloud] canvas {animation:passage-cloud 5.6s ease-in-out -2s infinite alternate}
+.motion-patch:is([data-kind=linen],[data-kind=velvet]) canvas {animation:passage-fabric 3.7s ease-in-out -1.2s infinite alternate}
+.motion-patch:is([data-kind=gown],[data-kind=puppet]) canvas {animation:passage-swing 2.9s ease-in-out -1.7s infinite alternate}
+.motion-patch[data-kind=leaves] canvas {animation:passage-leaves 3.2s ease-in-out -1s infinite alternate}
+.motion-patch[data-kind=lamp] canvas {animation:passage-lamps 3.4s ease-in-out -.8s infinite}
+.motion-patch[data-kind=sun] canvas {animation:passage-light 4.8s ease-in-out -1.9s infinite alternate}
+@keyframes passage-cloud {from{transform:translateX(-2.8%)}to{transform:translateX(2.8%)}}
+@keyframes passage-fabric {from{transform:skewX(-1.35deg) translateX(-.5%)}to{transform:skewX(1.35deg) translateX(.5%)}}
+@keyframes passage-swing {from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
+@keyframes passage-leaves {from{transform:rotate(-1.3deg) skewX(-.7deg)}to{transform:rotate(1.3deg) skewX(.7deg)}}
+@keyframes passage-lamps {0%,100%{filter:brightness(.94)}32%{filter:brightness(1.16)}44%{filter:brightness(.99)}55%{filter:brightness(1.10)}}
+@keyframes passage-light {from{filter:brightness(.94)}to{filter:brightness(1.13)}}
+@media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference) {
+  .journey {height:460svh}
+  .chapter-window:has(+ :is(#programs,#events,#shop,.finale)) {min-height:175svh}
+}
+
+.entrance {display:none}
+:is(.opening,.curtain-opening) .entrance {
+  position:fixed;inset:0;z-index:99;display:grid;place-items:center;overflow:hidden;
+  pointer-events:none;color:#f7eedc;isolation:isolate;
+  --velvet:url("assets/theatre/curtain/entry-wide.webp");
+}
+.entrance::before,.entrance::after {
+  content:"";position:absolute;inset:0;z-index:-1;background:#361622 var(--velvet) center/cover;
+  transition:transform .35s cubic-bezier(.55,0,.4,1);
+}
+.entrance::before {clip-path:inset(0 50% 0 0)}
+.entrance::after {clip-path:inset(0 0 0 50%)}
+.entrance span {font:italic clamp(1.45rem,3vw,2.4rem)/1.3 Georgia,serif;text-shadow:0 2px 14px #210815}
+.curtain-opening .entrance::before {transform:translateX(-51%)}
+.curtain-opening .entrance::after {transform:translateX(51%)}
+.curtain-opening .entrance span {opacity:0;transition:opacity .14s}
+@media(max-width:650px) and (orientation:portrait) {
+  :is(.opening,.curtain-opening) .entrance {--velvet:url("assets/theatre/curtain/entry-tall.webp")}
+}
+@media(prefers-reduced-motion:reduce) {
+  .curtain-opening .entrance {display:none}
+}
