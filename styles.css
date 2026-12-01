@@ -278,8 +278,8 @@ main {overflow-x:clip}
   .film-world .scene {display:none}
   .film-world .travel-frame {inset:0;height:100%;display:block}
   .travel-frame > :is(video,canvas) {
-    position:absolute;top:0;left:var(--shot-left);width:var(--shot-width);height:100%;
-    max-width:none;object-fit:cover;object-position:center
+    position:absolute;top:50%;width:100%;height:max(100%,216.666667vw);
+    transform:translateY(-50%);object-fit:fill;object-position:center
   }
   .portrait-room.decoded.nearby {display:grid;place-items:center;position:absolute;inset:0;overflow:hidden;will-change:opacity}
   .portrait-room.decoded[hidden] {opacity:0!important;pointer-events:none}
@@ -452,3 +452,6 @@ html:has(.reel-player[open]) {overflow:hidden}
 @keyframes material-sway {from{transform:translateX(-.065%)}to{transform:translateX(.065%)}}
 
 .travel-frame {mask-repeat:no-repeat}
+
+.material-glow {animation:material-lamplight 4.2s ease-in-out infinite alternate}
+@keyframes material-lamplight {from{filter:brightness(.96)}to{filter:brightness(1.14)}}

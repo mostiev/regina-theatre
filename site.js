@@ -173,32 +173,6 @@ let positions = [], introEnd, camera, previousTime = 0, frame = 0, activeTitle =
 function schedule() {
   if (!frame) frame = requestAnimationFrame(paint);
 }
-// Horizontal centres (in source coordinates) keep the subject of each wide
-// take visible in the portrait window. The film always supplies the camera move.
-const portraitCentres = [
-  [.72,.73,.72,.57,.48,.64,.69], // hall, velvet, mirror
-  [.68,.65,.56,.62,.71,.72,.71], // mirror, wing, moon
-  [.71,.73,.76,.78,.75,.70,.68], // sky behind the wing, wardrobe arch
-  [.66,.59,.56,.67,.65,.57,.53], // costumes, door jamb, rehearsal hall
-  [.52,.49,.55,.62,.57,.51,.54], // piano, open doors, chandelier
-  [.57,.64,.66,.61,.48,.55,.56], // foyer arch, worktable and puppets
-  [.53,.53,.58,.64,.60,.59,.59]  // worktable, curtain, winter garden
-];
-let horizontalOverflow=0, shotCentre=.5;
-function positionShot() {
-  const offset = portraitLayout.matches
-    ? Math.max(0,Math.min(horizontalOverflow,(world.clientWidth+horizontalOverflow)*shotCentre-world.clientWidth/2))
-    : horizontalOverflow*.65;
-  film.style.setProperty('--shot-left', -offset+'px');
-}
-function framePortrait(index,progress) {
-  const centres=portraitCentres[index];
-  const position=progress*(centres.length-1);
-  const segment=Math.min(centres.length-2,Math.floor(position));
-  const mix=smooth(position-segment);
-  shotCentre=centres[segment]+(centres[segment+1]-centres[segment])*mix;
-  positionShot();
-}
 function measure() {
   const height = stage.clientHeight;
   introEnd = Math.max(1, journey.offsetHeight-height);
@@ -208,13 +182,12 @@ function measure() {
     const y = document.querySelector(stop[2]).offsetTop-height*.25;
     positions.push(Math.max(positions.at(-1)+1, Math.min(bottom,y)));
   }
-  const frameWidth = Math.max(world.clientWidth,world.clientHeight*16/9);
-  const frameHeight = frameWidth*9/16;
-  film.style.setProperty('--shot-width',frameWidth+'px');
-  horizontalOverflow = frameWidth-world.clientWidth;
-  positionShot();
+  const portrait = portraitLayout.matches;
+  const ratio = portrait ? 852/1846 : 16/9;
+  const frameWidth = portrait ? world.clientWidth : Math.max(world.clientWidth,world.clientHeight*ratio);
+  const frameHeight = portrait ? Math.max(world.clientHeight,frameWidth/ratio) : frameWidth/ratio;
   Object.assign(aperture.style,{width:frameWidth+'px',height:frameHeight+'px',
-    left:'var(--shot-left)',top:(world.clientHeight-frameHeight)*.5+'px'});
+    left:(world.clientWidth-frameWidth)*.65+'px',top:(world.clientHeight-frameHeight)*.5+'px'});
   paintingHeightRatio = Math.max(1, world.clientWidth*2.1667/world.clientHeight);
   if (!portraitLayout.matches) {
     const width = world.clientWidth, height = world.clientHeight;
@@ -255,16 +228,14 @@ function disposePassage(index,passage) {
 }
 function preparePassage(index) {
   if (index < 0 || index >= moves.length) return;
-  if (moves[index]==='workshop-to-garden') {
-    workshopEffect.prepare();
-    if (portraitLayout.matches && !gardenMatte.src) gardenMatte.src=gardenMatteURL;
-  }
   if (passages.has(index)) return passages.get(index);
-  const portrait = portraitLayout.matches;
-  const root = 'assets/theatre/travel-hd';
-  const name = moves[index];
-  const url = root+'/'+name+'/passage.mp4';
-  const passage = {url, lastFrame:141, fps:24};
+  const portrait=portraitLayout.matches;
+  const name=moves[index];
+  const garden=name==='workshop-to-garden';
+  const root=portrait ? (garden ? 'assets/theatre/portrait-garden' : 'assets/theatre/scroll-cuts/tall') : 'assets/theatre/travel-hd';
+  const url=root+'/'+name+(portrait ? '.mp4' : '/passage.mp4');
+  const passage={url,lastFrame:portrait ? 212 : 141,fps:portrait ? 60 : 24};
+  if (portrait || garden) materialEffect.prepare(portrait ? name : 'wide');
   passages.set(index,passage);
   if (window.VideoDecoder) passage.indexed=indexedPassage(name,schedule,root,url,portrait);
   else nativePassage(passage);
@@ -301,56 +272,13 @@ const brushes = Array.from({length:2}, () => {
   return canvas.getContext('2d');
 });
 let previousSource, previousPoint;
-const workshopEffect=workshopMovement(aperture,()=>Number(film.style.opacity)>0 && !reduced.matches);
-const gardenMatte=new Image();
-const gardenMatteURL='assets/theatre/workshop-gesture/door.png';
-gardenMatte.onload=schedule;
-function clearWorkshopMask() {
-  if (!film.style.maskImage) return;
-  film.style.maskImage='';
-  film.style.maskSize='';
-  film.style.maskPosition='';
-}
-function cutGardenDoor(point) {
-  const cell=Math.min(128,point)-86;
-  const width=world.clientWidth+horizontalOverflow;
-  const height=width*9/16;
-  const crop=Math.min(horizontalOverflow,Math.max(0,width*shotCentre-world.clientWidth/2));
-  film.style.maskImage='url("'+gardenMatteURL+'")';
-  film.style.maskSize=(width*6)+'px '+(height*8)+'px';
-  film.style.maskPosition=(-(cell%6)*width-crop)+'px '+(-Math.floor(cell/6)*height)+'px';
-}
-function stageWorkshop(point) {
-  if (point<=86) clearWorkshopMask();
-  if (point<40) {
-    const approach=smooth(clamp(point/40));
-    const zoom=1+11*approach*approach;
-    portraitWorkshop.firstElementChild.style.transform='scale('+zoom+')';
-    const side=Math.max(0,50-8*zoom);
-    const top=Math.max(0,50+(18-7*zoom)*paintingHeightRatio);
-    const bottom=Math.max(0,50-(18+7*zoom)*paintingHeightRatio);
-    const round=Math.max(0,7*(1-approach));
-    film.style.clipPath='inset('+top+'% '+side+'% '+bottom+'% '+side+'% round '+round+'% '+round+'% 0 0)';
-  } else if (point>86 && gardenMatte.naturalWidth) {
-    film.style.clipPath='';
-    cutGardenDoor(point);
-    const arrival=clamp((141-point)/50);
-    portraitGarden.firstElementChild.style.transform='scale('+(1+.055*smooth(arrival))+')';
-  } else film.style.clipPath='';
-}
+const materialEffect=paintedMaterials(aperture,()=>Number(film.style.opacity)>0 && !reduced.matches);
 function showPassage(source,index,point,lastFrame,t,accuracy) {
-  const portal=portraitLayout.matches && moves[index]==='workshop-to-garden' && preparedPortraits.get(6)?.ready && preparedPortraits.get(7)?.ready && gardenMatte.naturalWidth>0;
-  const edge=portal ? smooth(clamp(t/.025)) : smooth(clamp(Math.min(t,1-t)/.12));
+  const portrait=portraitLayout.matches;
+  const edge=smooth(clamp(Math.min(t,1-t)/(portrait ? .045 : .12)));
   const opacity=edge*accuracy;
   film.style.opacity = opacity;
   if (!opacity || point<0) return;
-  if (portal) {
-    framePortrait(index,point/lastFrame);
-    stageWorkshop(point);
-  } else {
-    clearWorkshopMask();
-    if (film.style.clipPath) film.style.clipPath='';
-  }
   if (source===previousSource && point===previousPoint) return;
   if (film.firstChild!==source) {
     if (film.firstChild!==aperture) film.firstChild.remove();
@@ -359,14 +287,13 @@ function showPassage(source,index,point,lastFrame,t,accuracy) {
   previousSource=source;
   previousPoint=point;
   const progress=point/lastFrame;
-  if (portraitLayout.matches && !portal) framePortrait(index,progress);
-  if (moves[index]==='workshop-to-garden') {
+  if (portrait || moves[index]==='workshop-to-garden') {
     brushes.forEach(({canvas})=>{canvas.parentElement.hidden=true;});
-    workshopEffect.show(source,point);
+    materialEffect.show(source,point,portrait ? moves[index] : 'wide');
     return;
   }
-  workshopEffect.hide();
-  const details=paintedMotion.paint(brushes,source,index,progress,portraitLayout.matches);
+  materialEffect.hide();
+  const details=paintedMotion.paint(brushes,source,index,progress);
   brushes.forEach(({canvas},i) => {
     const holder=canvas.parentElement;
     const cue=details.find(detail => detail.slot===i);
@@ -805,12 +732,13 @@ function paint(now) {
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
   if (portrait) {
+    // At the two splices the video shares its composition with the room artwork.
+    // Keep the live set registered underneath while the first/last frame fades.
     let backingView=view;
-    if (from===6 && fraction>0 && fraction<1 && preparedPortraits.get(6)?.ready && preparedPortraits.get(7)?.ready && gardenMatte.naturalWidth>0) {
-      const take=passages.get(from);
-      const shown=take?.indexed?.shown ?? Math.round((take?.displayed ?? -1)*24);
-      if (shown>=0 && shown<40) backingView=6;
-      else if (shown>86) backingView=7;
+    const take=passages.get(from);
+    if (take && (take.indexed?.shown>=0 || take.displayed>=0)) {
+      if (fraction<.045) backingView=from;
+      if (fraction>.955) backingView=from+1;
     }
     paintPortraitRooms(backingView);
   }
@@ -855,7 +783,7 @@ function paint(now) {
     }
   }
   if (reduced.matches || fraction===0 || fraction===1) {
-    if (previousSource) { workshopEffect.hide(); previousSource=undefined; }
+    if (previousSource) { materialEffect.hide(); previousSource=undefined; }
     film.style.opacity='0';
   } else {
     renderPassage(from,fraction);

@@ -1,14 +1,28 @@
 // Each matte follows one original frame. Alpha limits the effect; the red
 // channel separates flexible material from illuminated glass.
-function workshopMovement(parent, visible) {
-  const atlas = new Image();
-  const url = 'assets/theatre/workshop-gesture/materials.png';
+function paintedMaterials(parent, visible) {
+  const atlases=new Map();
+  let atlas, columns, cellWidth, cellHeight;
+  function prepare(name,part=0) {
+    const key=name+'/'+part;
+    if (atlases.has(key)) return atlases.get(key);
+    const image=new Image();
+    image.onload=()=>{if (atlas===image) refresh();};
+    image.src=name==='wide' ? 'assets/theatre/workshop-gesture/materials.png' :
+      'assets/theatre/portrait-materials/'+name+'/'+part+'.webp';
+    atlases.set(key,image);
+    if (atlases.size>3) {
+      const oldest=[...atlases].find(([other,value])=>other!==key && value!==atlas);
+      if (oldest) atlases.delete(oldest[0]);
+    }
+    return image;
+  }
   const canvas = document.createElement('canvas');
   canvas.className = 'workshop-material';
   canvas.hidden = true;
   parent.append(canvas);
-  let source, point, frame = 0, draw, upload, fallback;
-  const columns=8, rows=18, cellWidth=384, cellHeight=216;
+  let source, point, frame = 0, draw, upload, fallback, glow;
+
 
   function setup() {
     const gl = canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false,depth:false});
@@ -34,7 +48,7 @@ function workshopMovement(parent, visible) {
         float lamp=material.a*(1.-material.r);
         if(material.a<.004) discard;
         float sway=sin(phase+.32*sin(uv.y*4.0)+.25*sin(uv.x*12.));
-        vec2 shift=vec2(4.1/1920.,.4/1080.)*weight*sway;
+        vec2 shift=mix(vec2(4.1/1920.,.4/1080.),vec2(.0042,.00075),material.b)*weight*sway;
         vec3 rgb=texture2D(painting,uv-shift).rgb;
         rgb+=vec3(.092,.064,.026)*lamp*(.48+.38*sin(phase*2.)+.14*sin(phase*5.));
         gl_FragColor=vec4(rgb,smoothstep(.004,.08,material.a));
@@ -57,12 +71,12 @@ function workshopMovement(parent, visible) {
       return tex;
     });
     const tile=document.createElement('canvas');
-    tile.width=cellWidth;
-    tile.height=cellHeight;
+
     const ctx=tile.getContext('2d');
-    ctx.globalCompositeOperation='copy';
     const phase=gl.getUniformLocation(program,'phase');
     upload=()=>{
+      if (tile.width!==cellWidth || tile.height!==cellHeight) {tile.width=cellWidth;tile.height=cellHeight;}
+      ctx.globalCompositeOperation='copy';
       ctx.drawImage(atlas,(point%columns)*cellWidth,Math.floor(point/columns)*cellHeight,
         cellWidth,cellHeight,0,0,cellWidth,cellHeight);
       [source,tile].forEach((image,i)=>{
@@ -72,6 +86,7 @@ function workshopMovement(parent, visible) {
       });
     };
     draw=now=>{
+      gl.viewport(0,0,canvas.width,canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform1f(phase,(now%6000)*2*Math.PI/6000);
       gl.drawArrays(gl.TRIANGLES,0,3);
@@ -91,13 +106,32 @@ function workshopMovement(parent, visible) {
     fallback.height=canvas.height;
     fallback.className='workshop-material workshop-fallback';
     parent.append(fallback);
-    const ctx=fallback.getContext('2d');
+    glow=document.createElement('canvas');
+    glow.width=canvas.width;
+    glow.height=canvas.height;
+    glow.className='workshop-material material-glow';
+    parent.append(glow);
+    const tile=document.createElement('canvas');
+    const masks=tile.getContext('2d',{willReadFrequently:true});
+    const surfaces=[fallback,glow].map(node=>node.getContext('2d'));
     upload=()=>{
-      ctx.globalCompositeOperation='copy';
-      ctx.drawImage(source,0,0);
-      ctx.globalCompositeOperation='destination-in';
-      ctx.drawImage(atlas,(point%columns)*cellWidth,Math.floor(point/columns)*cellHeight,
-        cellWidth,cellHeight,0,0,fallback.width,fallback.height);
+      if (tile.width!==cellWidth || tile.height!==cellHeight) {tile.width=cellWidth;tile.height=cellHeight;}
+      masks.globalCompositeOperation='copy';
+      masks.drawImage(atlas,(point%columns)*cellWidth,Math.floor(point/columns)*cellHeight,
+        cellWidth,cellHeight,0,0,cellWidth,cellHeight);
+      const raw=masks.getImageData(0,0,cellWidth,cellHeight);
+      const mask=masks.createImageData(cellWidth,cellHeight);
+      for (const [channel,ctx] of surfaces.entries()) {
+        for (let i=0;i<raw.data.length;i+=4) {
+          const bend=raw.data[i]/255;
+          mask.data[i+3]=raw.data[i+3]*(channel ? 1-bend : bend);
+        }
+        masks.putImageData(mask,0,0);
+        ctx.globalCompositeOperation='copy';
+        ctx.drawImage(source,0,0);
+        ctx.globalCompositeOperation='destination-in';
+        ctx.drawImage(tile,0,0,canvas.width,canvas.height);
+      }
     };
     draw=null;
   }
@@ -109,34 +143,45 @@ function workshopMovement(parent, visible) {
   }
   function refresh() {
     if (!source || !visible() || !atlas.complete || !atlas.naturalWidth) return;
-    if (!upload) {
-      canvas.width=source.videoWidth || source.width;
-      canvas.height=source.videoHeight || source.height;
-      setup();
+    const width=source.videoWidth || source.width, height=source.videoHeight || source.height;
+    if (canvas.width!==width || canvas.height!==height) {
+      canvas.width=width; canvas.height=height;
+      if (fallback) {fallback.width=glow.width=width;fallback.height=glow.height=height;}
     }
+    if (!upload) setup();
     upload();
     (fallback || canvas).hidden=false;
+    if (glow) glow.hidden=false;
     if (draw) {
       draw(performance.now());
       if (!frame) frame=requestAnimationFrame(tick);
     }
   }
-  atlas.onload=refresh;
+
   document.addEventListener('visibilitychange',()=>{
     if (!document.hidden) refresh();
   });
   return {
-    prepare(){ if (!atlas.src) atlas.src=url; },
-    show(image,index){
+    prepare,
+    show(image,index,name){
+      const wide=name==='wide';
+      const part=wide ? 0 : Math.floor(index/72);
+      const next=prepare(name,part);
+      if (next!==atlas && !next.naturalWidth) this.hide();
+      atlas=next;
+      columns=wide ? 8 : 18;
+      cellWidth=wide ? 384 : 144;
+      cellHeight=wide ? 216 : 312;
       source=image;
-      point=index;
-      this.prepare();
+      point=wide ? index : index%72;
+      if (!wide && point>59 && part<2) prepare(name,part+1);
+      if (!wide && point<12 && part>0) prepare(name,part-1);
       refresh();
     },
     hide(){
       source=null;
       canvas.hidden=true;
-      if (fallback) fallback.hidden=true;
+      if (fallback) fallback.hidden=glow.hidden=true;
       cancelAnimationFrame(frame);
       frame=0;
     }

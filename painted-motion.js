@@ -27,20 +27,6 @@ const paintedMotion = (() => {
       ['puppet',[.72,91,37,17,41],[.83,64,32,23,44],[1,54,29,26,46]]
     ]
   ];
-  // Track the features that remain inside the narrow camera window. Coordinates
-  // still refer to the full HD negative, including the velvet crossing the lens.
-  const portraitCues = [
-    [wide[0][0],['velvet',[.25,78,89,43,26],[.43,65,49,57,102],[.62,53,48,59,100],
-      [.75,44,38,55,86],[.83,26,34,48,78]],wide[0][2]],
-    [wide[1][0],['velvet',[.20,56,42,32,79],[.30,54,42,34,85],[.41,57,43,51,90],
-      [.55,27,43,43,83],[.72,15,44,29,82]],['cloud',[.46,64,31,35,28],[.57,65,28,39,29],[1,66,29,42,29]]],
-    [wide[2][0],['velvet',[.38,49,43,57,85],[.55,58,48,52,92],[.73,67,38,42,73]],
-      ['sun',[.60,77,54,20,47],[.79,75,55,21,43],[1,69,57,22,45]]],
-    [['sun',[0,67,56,23,42],[.24,68,52,28,47],[.50,65,54,31,55]],wide[3][1]],
-    [['sun',[0,48,75,30,32],[.23,47,75,33,36],[.46,54,71,36,40]],wide[4][1],wide[4][2]],
-    [wide[5][0],['sun',[.45,61,76,26,31],[.66,44,72,39,42],[.76,55,76,35,32],
-      [.86,60,66,31,35]],wide[5][2]]
-  ];
   function at(path,t) {
     let end=2;
     while (end<path.length-1 && t>path[end][0]) end++;
@@ -48,8 +34,8 @@ const paintedMotion = (() => {
     return a.slice(1).map((v,i)=>(v+(b[i+1]-v)*u)/100);
   }
 
-  function paint(surfaces,source,index,time,portrait) {
-    const paths=(portrait ? portraitCues : wide)[index];
+  function paint(surfaces,source,index,time) {
+    const paths=wide[index];
     const width=source.videoWidth || source.width, height=source.videoHeight || source.height;
     const visible=[];
     paths.forEach((path,i)=>{
