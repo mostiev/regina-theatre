@@ -445,3 +445,10 @@ html:has(.reel-player[open]) {overflow:hidden}
     to {transform:scaleX(1.018) skewX(.32deg);filter:brightness(1.025)}
   }
 }
+
+.travel-frame .workshop-material {position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
+.travel-frame .workshop-material[hidden] {display:none}
+.workshop-fallback {animation:material-sway 3s ease-in-out infinite alternate}
+@keyframes material-sway {from{transform:translateX(-.065%)}to{transform:translateX(.065%)}}
+
+.travel-frame {mask-repeat:no-repeat}

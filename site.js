@@ -182,7 +182,7 @@ const portraitCentres = [
   [.66,.59,.56,.67,.65,.57,.53], // costumes, door jamb, rehearsal hall
   [.52,.49,.55,.62,.57,.51,.54], // piano, open doors, chandelier
   [.57,.64,.66,.61,.48,.55,.56], // foyer arch, worktable and puppets
-  [.49,.46,.55,.67,.58,.51,.64]  // worktable, curtain, winter garden
+  [.53,.53,.58,.64,.60,.59,.59]  // worktable, curtain, winter garden
 ];
 let horizontalOverflow=0, shotCentre=.5;
 function positionShot() {
@@ -255,6 +255,10 @@ function disposePassage(index,passage) {
 }
 function preparePassage(index) {
   if (index < 0 || index >= moves.length) return;
+  if (moves[index]==='workshop-to-garden') {
+    workshopEffect.prepare();
+    if (portraitLayout.matches && !gardenMatte.src) gardenMatte.src=gardenMatteURL;
+  }
   if (passages.has(index)) return passages.get(index);
   const portrait = portraitLayout.matches;
   const root = 'assets/theatre/travel-hd';
@@ -297,10 +301,56 @@ const brushes = Array.from({length:2}, () => {
   return canvas.getContext('2d');
 });
 let previousSource, previousPoint;
+const workshopEffect=workshopMovement(aperture,()=>Number(film.style.opacity)>0 && !reduced.matches);
+const gardenMatte=new Image();
+const gardenMatteURL='assets/theatre/workshop-gesture/door.png';
+gardenMatte.onload=schedule;
+function clearWorkshopMask() {
+  if (!film.style.maskImage) return;
+  film.style.maskImage='';
+  film.style.maskSize='';
+  film.style.maskPosition='';
+}
+function cutGardenDoor(point) {
+  const cell=Math.min(128,point)-86;
+  const width=world.clientWidth+horizontalOverflow;
+  const height=width*9/16;
+  const crop=Math.min(horizontalOverflow,Math.max(0,width*shotCentre-world.clientWidth/2));
+  film.style.maskImage='url("'+gardenMatteURL+'")';
+  film.style.maskSize=(width*6)+'px '+(height*8)+'px';
+  film.style.maskPosition=(-(cell%6)*width-crop)+'px '+(-Math.floor(cell/6)*height)+'px';
+}
+function stageWorkshop(point) {
+  if (point<=86) clearWorkshopMask();
+  if (point<40) {
+    const approach=smooth(clamp(point/40));
+    const zoom=1+11*approach*approach;
+    portraitWorkshop.firstElementChild.style.transform='scale('+zoom+')';
+    const side=Math.max(0,50-8*zoom);
+    const top=Math.max(0,50+(18-7*zoom)*paintingHeightRatio);
+    const bottom=Math.max(0,50-(18+7*zoom)*paintingHeightRatio);
+    const round=Math.max(0,7*(1-approach));
+    film.style.clipPath='inset('+top+'% '+side+'% '+bottom+'% '+side+'% round '+round+'% '+round+'% 0 0)';
+  } else if (point>86 && gardenMatte.naturalWidth) {
+    film.style.clipPath='';
+    cutGardenDoor(point);
+    const arrival=clamp((141-point)/50);
+    portraitGarden.firstElementChild.style.transform='scale('+(1+.055*smooth(arrival))+')';
+  } else film.style.clipPath='';
+}
 function showPassage(source,index,point,lastFrame,t,accuracy) {
-  const opacity = smooth(clamp(Math.min(t,1-t)/.12))*accuracy;
+  const portal=portraitLayout.matches && moves[index]==='workshop-to-garden' && preparedPortraits.get(6)?.ready && preparedPortraits.get(7)?.ready && gardenMatte.naturalWidth>0;
+  const edge=portal ? smooth(clamp(t/.025)) : smooth(clamp(Math.min(t,1-t)/.12));
+  const opacity=edge*accuracy;
   film.style.opacity = opacity;
   if (!opacity || point<0) return;
+  if (portal) {
+    framePortrait(index,point/lastFrame);
+    stageWorkshop(point);
+  } else {
+    clearWorkshopMask();
+    if (film.style.clipPath) film.style.clipPath='';
+  }
   if (source===previousSource && point===previousPoint) return;
   if (film.firstChild!==source) {
     if (film.firstChild!==aperture) film.firstChild.remove();
@@ -309,7 +359,13 @@ function showPassage(source,index,point,lastFrame,t,accuracy) {
   previousSource=source;
   previousPoint=point;
   const progress=point/lastFrame;
-  if (portraitLayout.matches) framePortrait(index,progress);
+  if (portraitLayout.matches && !portal) framePortrait(index,progress);
+  if (moves[index]==='workshop-to-garden') {
+    brushes.forEach(({canvas})=>{canvas.parentElement.hidden=true;});
+    workshopEffect.show(source,point);
+    return;
+  }
+  workshopEffect.hide();
   const details=paintedMotion.paint(brushes,source,index,progress,portraitLayout.matches);
   brushes.forEach(({canvas},i) => {
     const holder=canvas.parentElement;
@@ -748,7 +804,16 @@ function paint(now) {
   }
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
-  if (portrait) paintPortraitRooms(view);
+  if (portrait) {
+    let backingView=view;
+    if (from===6 && fraction>0 && fraction<1 && preparedPortraits.get(6)?.ready && preparedPortraits.get(7)?.ready && gardenMatte.naturalWidth>0) {
+      const take=passages.get(from);
+      const shown=take?.indexed?.shown ?? Math.round((take?.displayed ?? -1)*24);
+      if (shown>=0 && shown<40) backingView=6;
+      else if (shown>86) backingView=7;
+    }
+    paintPortraitRooms(backingView);
+  }
   const baseReady = !portrait && scenes[from].image.complete && scenes[from].image.naturalWidth>0;
   const nextReady = !portrait && scenes[from+1].image.complete && scenes[from+1].image.naturalWidth>0;
   if (!portrait && baseReady) lastPaintedScene = scenes[from];
@@ -790,6 +855,7 @@ function paint(now) {
     }
   }
   if (reduced.matches || fraction===0 || fraction===1) {
+    if (previousSource) { workshopEffect.hide(); previousSource=undefined; }
     film.style.opacity='0';
   } else {
     renderPassage(from,fraction);
