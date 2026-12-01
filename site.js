@@ -173,6 +173,32 @@ let positions = [], introEnd, camera, previousTime = 0, frame = 0, activeTitle =
 function schedule() {
   if (!frame) frame = requestAnimationFrame(paint);
 }
+// Horizontal centres (in source coordinates) keep the subject of each wide
+// take visible in the portrait window. The film always supplies the camera move.
+const portraitCentres = [
+  [.72,.73,.72,.57,.48,.64,.69], // hall, velvet, mirror
+  [.68,.65,.56,.62,.71,.72,.71], // mirror, wing, moon
+  [.71,.73,.76,.78,.75,.70,.68], // sky behind the wing, wardrobe arch
+  [.66,.59,.56,.67,.65,.57,.53], // costumes, door jamb, rehearsal hall
+  [.52,.49,.55,.62,.57,.51,.54], // piano, open doors, chandelier
+  [.57,.64,.66,.61,.48,.55,.56], // foyer arch, worktable and puppets
+  [.49,.46,.55,.67,.58,.51,.64]  // worktable, curtain, winter garden
+];
+let horizontalOverflow=0, shotCentre=.5;
+function positionShot() {
+  const offset = portraitLayout.matches
+    ? Math.max(0,Math.min(horizontalOverflow,(world.clientWidth+horizontalOverflow)*shotCentre-world.clientWidth/2))
+    : horizontalOverflow*.65;
+  film.style.setProperty('--shot-left', -offset+'px');
+}
+function framePortrait(index,progress) {
+  const centres=portraitCentres[index];
+  const position=progress*(centres.length-1);
+  const segment=Math.min(centres.length-2,Math.floor(position));
+  const mix=smooth(position-segment);
+  shotCentre=centres[segment]+(centres[segment+1]-centres[segment])*mix;
+  positionShot();
+}
 function measure() {
   const height = stage.clientHeight;
   introEnd = Math.max(1, journey.offsetHeight-height);
@@ -182,12 +208,13 @@ function measure() {
     const y = document.querySelector(stop[2]).offsetTop-height*.25;
     positions.push(Math.max(positions.at(-1)+1, Math.min(bottom,y)));
   }
-  const portrait = portraitLayout.matches;
-  const ratio = portrait ? 852/1846 : 16/9;
-  const frameWidth = portrait ? world.clientWidth : Math.max(world.clientWidth,world.clientHeight*ratio);
-  const frameHeight = portrait ? Math.max(world.clientHeight,frameWidth/ratio) : frameWidth/ratio;
+  const frameWidth = Math.max(world.clientWidth,world.clientHeight*16/9);
+  const frameHeight = frameWidth*9/16;
+  film.style.setProperty('--shot-width',frameWidth+'px');
+  horizontalOverflow = frameWidth-world.clientWidth;
+  positionShot();
   Object.assign(aperture.style,{width:frameWidth+'px',height:frameHeight+'px',
-    left:(world.clientWidth-frameWidth)*.65+'px',top:(world.clientHeight-frameHeight)*.5+'px'});
+    left:'var(--shot-left)',top:(world.clientHeight-frameHeight)*.5+'px'});
   paintingHeightRatio = Math.max(1, world.clientWidth*2.1667/world.clientHeight);
   if (!portraitLayout.matches) {
     const width = world.clientWidth, height = world.clientHeight;
@@ -230,10 +257,10 @@ function preparePassage(index) {
   if (index < 0 || index >= moves.length) return;
   if (passages.has(index)) return passages.get(index);
   const portrait = portraitLayout.matches;
-  const root = portrait ? 'assets/theatre/scroll-cuts/tall' : 'assets/theatre/travel-hd';
+  const root = 'assets/theatre/travel-hd';
   const name = moves[index];
-  const url = root+'/'+name+(portrait ? '.mp4' : '/passage.mp4');
-  const passage = {url, lastFrame:portrait ? 212 : 141, fps:portrait ? 60 : 24};
+  const url = root+'/'+name+'/passage.mp4';
+  const passage = {url, lastFrame:141, fps:24};
   passages.set(index,passage);
   if (window.VideoDecoder) passage.indexed=indexedPassage(name,schedule,root,url,portrait);
   else nativePassage(passage);
@@ -281,7 +308,9 @@ function showPassage(source,index,point,lastFrame,t,accuracy) {
   }
   previousSource=source;
   previousPoint=point;
-  const details=paintedMotion.paint(brushes,source,index,point/lastFrame,portraitLayout.matches);
+  const progress=point/lastFrame;
+  if (portraitLayout.matches) framePortrait(index,progress);
+  const details=paintedMotion.paint(brushes,source,index,progress,portraitLayout.matches);
   brushes.forEach(({canvas},i) => {
     const holder=canvas.parentElement;
     const cue=details.find(detail => detail.slot===i);
@@ -510,11 +539,10 @@ document.addEventListener('click', event => {
     scrollY + destination.getBoundingClientRect().top - padding));
   const start = routePosition(scrollY), end = routePosition(y);
   leaveAfisha();
-  const secondsPerRoom = portraitLayout.matches ? 1 : 1.45;
+  const fromEntranceToAfisha = link.hash==='#events' && start<.001 && camera<.001;
   flight = {start, end, cameraStart:camera ?? start, elapsed:0,
-    duration:Math.min(8200,Math.max(450,Math.abs(end-start)*secondsPerRoom*1000)), destination, hash:link.hash};
-  if (link.hash === '#events' && start < .001 && camera < .001 && !portraitLayout.matches && !navigator.connection?.saveData) {
-    flight.duration = afishaDuration;
+    duration:fromEntranceToAfisha ? afishaDuration : Math.min(8200,Math.max(450,Math.abs(end-start)*1450)), destination, hash:link.hash};
+  if (fromEntranceToAfisha && !portraitLayout.matches && !navigator.connection?.saveData) {
     prepareAfisha();
     if (!afishaFilm.error) {
       const route = flight;
