@@ -8,8 +8,9 @@ function paintedMaterials(parent, visible) {
     if (atlases.has(key)) return atlases.get(key);
     const image=new Image();
     image.onload=()=>{if (atlas===image) refresh();};
-    image.src=name==='wide' ? 'assets/theatre/workshop-gesture/materials.png' :
-      'assets/theatre/portrait-materials/'+name+'/'+part+'.webp';
+    const folder = name === 'foyer-to-workshop' ? 'portrait-arch/materials' : 'portrait-materials/'+name;
+    image.src = name === 'wide' ? 'assets/theatre/workshop-gesture/materials.png' :
+      'assets/theatre/'+folder+'/'+part+'.webp';
     atlases.set(key,image);
     if (atlases.size>3) {
       const oldest=[...atlases].find(([other,value])=>other!==key && value!==atlas);

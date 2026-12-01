@@ -12,6 +12,10 @@ const stops = [
   ['garden', 'Зимний сад', '.finale']
 ];
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
+const portraitPassageFolders = {
+  'foyer-to-workshop': 'portrait-arch',
+  'workshop-to-garden': 'portrait-garden'
+};
 const portraitHall = world.querySelector('.portrait-hall');
 const portraitGarden = world.querySelector('.portrait-garden');
 const portraitWorkshop = world.querySelector('.portrait-workshop');
@@ -232,7 +236,8 @@ function preparePassage(index) {
   const portrait=portraitLayout.matches;
   const name=moves[index];
   const garden=name==='workshop-to-garden';
-  const root=portrait ? (garden ? 'assets/theatre/portrait-garden' : 'assets/theatre/scroll-cuts/tall') : 'assets/theatre/travel-hd';
+  const folder=portrait ? (portraitPassageFolders[name] || 'scroll-cuts/tall') : 'travel-hd';
+  const root='assets/theatre/'+folder;
   const url=root+'/'+name+(portrait ? '.mp4' : '/passage.mp4');
   const passage={url,lastFrame:portrait ? 212 : 141,fps:portrait ? 60 : 24};
   if (portrait || garden) materialEffect.prepare(portrait ? name : 'wide');

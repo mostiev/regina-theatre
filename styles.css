@@ -233,6 +233,11 @@ main {overflow-x:clip}
 
 @media(max-width:650px) and (orientation:portrait){
   .portrait-foyer .portrait-painting {transform-origin:59% 50%}
+  .foyer-doorway {
+    position:absolute;z-index:2;pointer-events:none;
+    left:52.58216%;top:46.8039%;width:14.67136%;height:11.10509%;
+    background:url("assets/theatre/portrait-arch/doorway.webp") center/100% 100% no-repeat;
+  }
   .portrait-workshop .portrait-painting {background-image:url("assets/theatre/workshop-portrait.webp")}
 }
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
