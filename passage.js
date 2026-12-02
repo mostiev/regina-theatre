@@ -1,6 +1,10 @@
 // The index describes the short GOPs in the seven scroll videos.
 // Each group starts with a keyframe and contains no reordered frames.
 const passageIndexes = new Map();
+// A temporary pose must move toward the playhead without crossing it.
+function advancesToward(candidate,shown,target) {
+  return (shown<candidate && candidate<=target) || (shown>candidate && candidate>=target);
+}
 // Every submitted group starts with a keyframe. Safari can therefore
 // use the same configured hardware session for another film with identical
 // decoder parameters, including on a change of scroll direction.
@@ -9,14 +13,16 @@ const cameraDecoder = (() => {
   // Only the active take can keep decoded surfaces. Its short keyframe group
   // serves small forward steps and reversals without another hardware flush.
   const frames = new Map();
-  let cachedKey;
+  let cachedKey, waitingTake;
   function clearFrames() {
     for (const frame of frames.values()) frame.close();
     frames.clear();
     cachedKey = undefined;
   }
   function select(owner) {
-    if (selected!==owner) clearFrames();
+    if (selected===owner) return;
+    clearFrames();
+    waitingTake = undefined;
     selected = owner;
   }
   function close() {
@@ -74,15 +80,32 @@ const cameraDecoder = (() => {
       decoder.flush().then(()=>{
         if(pending!==job)return;
         pending=undefined;
+        // A scroll event may have moved the playhead while the hardware was
+        // busy. Start its latest request before the next display refresh.
+        const next = waitingTake;
+        waitingTake = undefined;
+        if (next && !document.hidden) next.draw(next.wanted);
         job.change();
       },()=>reject(job));
     } catch {if(pending===job)reject(job);else {close();job.fail();}}
   }
   return {
     submit, close, select,
-    cached(point) { return frames.get(point); },
+    closestFrame(point,shown) {
+      const exact = frames.get(point);
+      if (exact || shown<0) return exact;
+      let best = shown;
+      for (const available of frames.keys()) {
+        if (advancesToward(available,best,point)) best = available;
+      }
+      return best===shown ? undefined : frames.get(best);
+    },
     release(owner) { if (selected===owner) select(undefined); },
-    get busy() { return !!pending; }
+    deferIfBusy() {
+      if (!pending) return false;
+      waitingTake = selected;
+      return true;
+    }
   };
 })();
 function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst=false) {
@@ -227,7 +250,7 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
     if (loaded!==bytes.length) throw Error('Incomplete passage');
   }
   function present(decoded,frame) {
-    if(controller.signal.aborted || (state.shown>=0 && Math.abs(decoded-requested)>=Math.abs(state.shown-requested)))return;
+    if(controller.signal.aborted || (state.shown>=0 && !advancesToward(decoded,state.shown,requested)))return;
     originalFrame?.close();
     originalFrame=undefined;
     if(onFrame?.(canvas,decoded,frame))originalFrame=frame.clone();
@@ -263,9 +286,14 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
       if (point<0) return;
     }
     if (state.shown===point || state.failed) return;
-    const cached = cameraDecoder.cached(point);
-    if (cached) { present(point,cached); return; }
-    if (cameraDecoder.busy) return;
+    // A fast gesture can leave the cached group. Show its closest original
+    // on the way to the target while the next group is decoded.
+    const cached = cameraDecoder.closestFrame(point,state.shown);
+    if (cached) {
+      present(cached.timestamp,cached);
+      if (cached.timestamp===point) return;
+    }
+    if (cameraDecoder.deferIfBusy()) return;
     const key = point-point%group;
     // Wide films use four-frame groups. Longer portrait groups keep their
     // single-frame memory budget. Never wait for a future packet to arrive.

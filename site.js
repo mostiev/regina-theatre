@@ -961,9 +961,24 @@ function paintLabels(view,fraction) {
   if (scale!==progressScale) { progressBar.style.transform='scaleX('+scale+')'; progressScale=scale; }
 }
 
+// A running desktop shot can use the real scroll position in this refresh.
+// Keep scene setup and arrival dissolves on the regular animation callback.
+let lastManualTick;
 addEventListener('scroll',()=>{
-  lastScrollTime=performance.now();
-  schedule();
+  lastScrollTime = performance.now();
+  const tick = document.timeline.currentTime;
+  const room = Math.floor(camera);
+  const y = scrollY;
+  const insideTake = materialEffect.opaque && film.style.opacity==='1' &&
+    y>positions[room] && y<positions[room+1];
+  if (portraitLayout.matches || flight || reduced.matches || startingAtEntrance ||
+      document.hidden || !insideTake || tick==null || tick===lastManualTick) {
+    schedule();
+    return;
+  }
+  lastManualTick = tick;
+  if (frame) cancelAnimationFrame(frame);
+  paint(lastScrollTime);
 },{passive:true});
 portraitLayout.addEventListener('change',() => {
   recentFields.clear();
