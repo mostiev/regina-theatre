@@ -6,11 +6,24 @@ const passageIndexes = new Map();
 // decoder parameters, including on a change of scroll direction.
 const cameraDecoder = (() => {
   let decoder, format, pending, selected;
+  // Only the active take can keep decoded surfaces. Its short keyframe group
+  // serves small forward steps and reversals without another hardware flush.
+  const frames = new Map();
+  let cachedKey;
+  function clearFrames() {
+    for (const frame of frames.values()) frame.close();
+    frames.clear();
+    cachedKey = undefined;
+  }
+  function select(owner) {
+    if (selected!==owner) clearFrames();
+    selected = owner;
+  }
   function close() {
     const previous=decoder;
     decoder=undefined;
     pending=undefined;
-    selected=undefined;
+    select(undefined);
     if(previous && previous.state!=='closed') previous.close();
   }
   function reject(job) {
@@ -19,7 +32,7 @@ const cameraDecoder = (() => {
     job.fail();
     job.change();
   }
-  function submit(job,bytes,offset,ends,key) {
+  function submit(job,bytes,offset,ends,last) {
     if(pending)return;
     try {
       if(!decoder || decoder.state==='closed' || format!==job.format) {
@@ -28,9 +41,12 @@ const cameraDecoder = (() => {
           output(frame) {
             try {
               const work=pending;
-              if(decoder===current && work && work.owner===selected && frame.timestamp===work.point) {
-                work.present(frame);
+              if (decoder!==current || !work || work.owner!==selected) return;
+              const point = frame.timestamp;
+              if (work.cache && cachedKey===work.key && !frames.has(point)) {
+                frames.set(point,frame.clone());
               }
+              if (point===work.point || (work.cache && point===work.owner.wanted)) work.present(point,frame);
             } finally {frame.close();}
           },
           error(){
@@ -44,9 +60,14 @@ const cameraDecoder = (() => {
         pending=job;
         decoder.configure(job.config);
       }
-      selected=job.owner;
+      const key = job.key;
+      select(job.owner);
+      if (job.cache && cachedKey!==key) {
+        clearFrames();
+        cachedKey = key;
+      }
       pending=job;
-      for(let i=key;i<=job.point;i++) {
+      for(let i=key;i<=last;i++) {
         decoder.decode(new EncodedVideoChunk({type:i===key?'key':'delta',timestamp:i,
           data:bytes.subarray(ends[i]-offset,ends[i+1]-offset)}));
       }
@@ -57,7 +78,12 @@ const cameraDecoder = (() => {
       },()=>reject(job));
     } catch {if(pending===job)reject(job);else {close();job.fail();}}
   }
-  return {submit,close,select(owner){selected=owner;},get busy(){return !!pending;}};
+  return {
+    submit, close, select,
+    cached(point) { return frames.get(point); },
+    release(owner) { if (selected===owner) select(undefined); },
+    get busy() { return !!pending; }
+  };
 })();
 function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst=false) {
   const canvas = document.createElement('canvas');
@@ -71,6 +97,7 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
   if (entrance) entranceDownload = undefined;
   const controller = entrance ? entrance.controller : new AbortController();
   const state = {canvas, shown:-1, failed:false,
+    get wanted(){return requested;},
     get receivingReturn(){return tailFirst && firstReady!==0;},
     get bufferedFraction(){return bytes?.length ? loaded/bytes.length : 0;}
   };
@@ -235,11 +262,27 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
       point=low-1;
       if (point<0) return;
     }
-    if(cameraDecoder.busy || state.shown===point || state.failed)return;
-    cameraDecoder.submit({owner:state,point,config,format,change:onChange,fail:failed,
-      present:frame=>present(point,frame)},source,offset,ends,point-point%group);
+    if (state.shown===point || state.failed) return;
+    const cached = cameraDecoder.cached(point);
+    if (cached) { present(point,cached); return; }
+    if (cameraDecoder.busy) return;
+    const key = point-point%group;
+    // Wide films use four-frame groups. Longer portrait groups keep their
+    // single-frame memory budget. Never wait for a future packet to arrive.
+    const cache = group===4 && !navigator.connection?.saveData;
+    let last = point;
+    // During a jump decode only as far as the playhead. On a small forward
+    // step, finish the group if its following packets have already arrived.
+    const step = point-state.shown;
+    if (cache && state.shown>=0 && step>0 && step<=2) {
+      const available = source===bytes && !tailFirst ? loaded : offset+source.length;
+      while (last+1<Math.min(key+group,ends.length-1) && ends[last+2]<=available) last++;
+    }
+    cameraDecoder.submit({owner:state,key,point,cache,config,format,change:onChange,fail:failed,present},
+      source,offset,ends,last);
   };
   state.dispose = () => {
+    cameraDecoder.release(state);
     controller.abort();
     originalFrame?.close();
     originalFrame=undefined;
