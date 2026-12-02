@@ -178,6 +178,7 @@ const film = document.createElement('div');
 film.className = 'travel-frame';
 shade.before(film);
 let paintingHeightRatio;
+let wideTicketBounds;
 const clamp = n => Math.max(0, Math.min(1,n));
 const smooth = n => n*n*(3-2*n);
 let positions = [], introEnd, camera, previousTime = 0, frame = 0, activeTitle = -1;
@@ -185,23 +186,23 @@ function schedule() {
   if (!frame) frame = requestAnimationFrame(paint);
 }
 function measure() {
-  const height = stage.clientHeight;
-  introEnd = Math.max(1, journey.offsetHeight-height);
+  const stageHeight = stage.clientHeight;
+  introEnd = Math.max(1, journey.offsetHeight-stageHeight);
   const bottom = document.documentElement.scrollHeight-innerHeight;
   positions = [0, introEnd*.5, introEnd];
   for (const stop of stops.slice(3)) {
-    const y = document.querySelector(stop[2]).offsetTop-height*.25;
+    const y = document.querySelector(stop[2]).offsetTop-stageHeight*.25;
     positions.push(Math.max(positions.at(-1)+1, Math.min(bottom,y)));
   }
   const portrait = portraitLayout.matches;
+  const width = world.clientWidth, height = world.clientHeight;
   const ratio = portrait ? 852/1846 : 16/9;
-  const frameWidth = portrait ? world.clientWidth : Math.max(world.clientWidth,world.clientHeight*ratio);
-  const frameHeight = portrait ? Math.max(world.clientHeight,frameWidth/ratio) : frameWidth/ratio;
+  const frameWidth = portrait ? width : Math.max(width,height*ratio);
+  const frameHeight = portrait ? Math.max(height,frameWidth/ratio) : frameWidth/ratio;
   Object.assign(aperture.style,{width:frameWidth+'px',height:frameHeight+'px',
-    left:(world.clientWidth-frameWidth)*.65+'px',top:(world.clientHeight-frameHeight)*.5+'px'});
-  paintingHeightRatio = Math.max(1, world.clientWidth*2.1667/world.clientHeight);
-  if (!portraitLayout.matches) {
-    const width = world.clientWidth, height = world.clientHeight;
+    left:(width-frameWidth)*.65+'px',top:(height-frameHeight)*.5+'px'});
+  paintingHeightRatio = Math.max(1, width*2.1667/height);
+  if (!portrait) {
     for (const [index,scene] of scenes.entries()) {
       const surface = scene.clouds || scene.video;
       const artWidth = 3840;
@@ -215,12 +216,15 @@ function measure() {
       surface.style.top = ((height-artHeight*scale)*.5+y*scale)+'px';
       surface.style.width = w*scale+'px';
       surface.style.height = h*scale+'px';
-      const ticket = index===0 && tickets.get('wide');
-      if (ticket) {
-        ticket.style.left = ((width-artWidth*scale)*.65+.63*artWidth*scale)+'px';
-        ticket.style.top = ((height-artHeight*scale)*.5+.65*artHeight*scale)+'px';
-        ticket.style.width = .37*artWidth*scale+'px';
-        ticket.style.height = .35*artHeight*scale+'px';
+      if (index===0) {
+        wideTicketBounds = {
+          left:((width-artWidth*scale)*.65+.63*artWidth*scale)+'px',
+          top:((height-artHeight*scale)*.5+.65*artHeight*scale)+'px',
+          width:.37*artWidth*scale+'px',
+          height:.35*artHeight*scale+'px'
+        };
+        const ticket = tickets.get('wide');
+        if (ticket) Object.assign(ticket.style,wideTicketBounds);
       }
     }
   }
@@ -371,6 +375,15 @@ function showPassage(source,index,point,lastFrame,t,accuracy,map=null,decoder=nu
     placePaintedDetails(brushes,visibleDetails,activeMap,point,phase,parseFloat(aperture.style.width)/source.width);
   }
 }
+// Give the first camera frames priority over the full-size dressing-room painting.
+// Fetch the painting early if the film is late, and always before the arrival dissolve.
+function openingFilmCoversMirror(fraction) {
+  const take = passages.get(0);
+  const decoder = take?.indexed;
+  if (!decoder || decoder.failed || fraction>=.58) return false;
+  if (fraction<.08) return true;
+  return decoder.shown>=0 && Math.abs(decoder.shown/take.lastFrame-fraction)<=.08;
+}
 function renderPassage(index,t) {
   const passage = preparePassage(index);
   const indexed = passage.indexed;
@@ -425,13 +438,13 @@ function prepareTicket(portrait) {
   ticket.src = 'assets/theatre/tickets/'+kind+'-82.webp';
   const wrap = document.createElement('div');
   wrap.className = 'theatre-ticket '+kind;
+  if (!portrait && wideTicketBounds) Object.assign(wrap.style,wideTicketBounds);
   tickets.set(kind,wrap);
   Promise.all([plate.decode(),ticket.decode()]).then(() => {
     plate.alt = ticket.alt = '';
     wrap.append(plate,ticket);
     const parent = portrait ? portraitHall.firstElementChild : scenes[0].layer;
     parent.append(wrap);
-    measure();
   }).catch(() => tickets.delete(kind));
 }
 
@@ -882,7 +895,8 @@ function paint(now) {
     scene.staged=visible;
     const weight=index===from ? 1-weights : weights;
     scene.layer.classList.toggle('prepared',visible && !portrait && !reduced.matches);
-    if (visible && (camera>0 || index===0) && scene.image.dataset.src) {
+    if (visible && scene.image.dataset.src && (camera>0 || index===0) &&
+        !(from===0 && index===1 && openingFilmCoversMirror(fraction))) {
       loadPainting(scene,index===nearest ? 'high' : 'low');
     }
     if (visible && !reduced.matches) {
