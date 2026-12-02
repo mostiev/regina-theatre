@@ -324,6 +324,8 @@ function paintedMaterials(parent, visible, scenePaintPending) {
       return;
     }
     if(gpu?.failed || source instanceof HTMLVideoElement)atlas?.loadOriginal();
+    // The WebGL backup has one motion field per pose. It may take over mid-shot.
+    cameraPhase=Math.max(-1,Math.min(1,cameraPhase));
     ensureBackup?.();
     if (!hasMatte() && !hasMotion()) {conceal();return;}
     const width=source.videoWidth || source.width, height=source.videoHeight || source.height;

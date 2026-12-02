@@ -350,7 +350,8 @@ function showPassage(source,index,point,lastFrame,t,accuracy,map=null,decoder=nu
   const name=moves[index];
   const material=portrait ? portraitMaterials(name) : usesMatte ? 'wide' : null;
   const directional=portrait && (name==='mirror-to-sky' || name==='sky-to-archive');
-  const phase=Math.max(-1,Math.min(1,t*lastFrame-point));
+  const reach=!portrait && materialEffect.opaque ? 2 : 1;
+  const phase=Math.max(-reach,Math.min(reach,t*lastFrame-point));
   materialEffect.show(source,point,material,directional,map,phase,visibleDetails,decoder?.ensureCanvas,decoder?.currentFrame);
   if (materialEffect.opaque) {
     if(brushSource!==null) {
@@ -376,7 +377,7 @@ function showPassage(source,index,point,lastFrame,t,accuracy,map=null,decoder=nu
   }
   if (visibleDetails.length) {
     const activeMap=materialEffect.position===null ? null : map;
-    placePaintedDetails(brushes,visibleDetails,activeMap,point,phase,parseFloat(aperture.style.width)/source.width);
+    placePaintedDetails(brushes,visibleDetails,activeMap,point,Math.max(-1,Math.min(1,phase)),parseFloat(aperture.style.width)/source.width);
   }
 }
 // Give the first camera frames priority over the full-size dressing-room painting.

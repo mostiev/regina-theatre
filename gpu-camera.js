@@ -34,7 +34,16 @@ function theatreGpuCamera(parent, onReady) {
       let uv=grid/(scene.field.zw-1.);
       var projected=uv;
       if(abs(scene.clock.x)>.002) {
-        projected+=abs(scene.clock.x)*velocity(uv);
+        let distance=abs(scene.clock.x);
+        projected+=min(distance,1.)*velocity(uv,scene.field.xy);
+        if(distance>1.) {
+          // Continue from the advected vertex using the adjacent frame's field.
+          let next=scene.clock.z+sign(scene.clock.x);
+          let columns=scene.clock.w;
+          let row=floor(next/columns);
+          let origin=vec2f(next-row*columns,row)*scene.field.zw;
+          projected+=(distance-1.)*velocity(projected,origin);
+        }
         if(uv.x==0.) {projected.x=min(0.,projected.x);}
         if(uv.y==0.) {projected.y=min(0.,projected.y);}
         if(uv.x==1.) {projected.x=max(1.,projected.x);}
@@ -42,8 +51,8 @@ function theatreGpuCamera(parent, onReady) {
       }
       return VertexOut(vec4f(2.*projected.x-1.,1.-2.*projected.y,0,1),uv);
     }
-    fn velocity(pos: vec2f) -> vec2f {
-      let coord = (scene.field.xy + .5 + clamp(pos,vec2f(0),vec2f(1))*(scene.field.zw-1.))/scene.atlas.xy;
+    fn velocity(pos: vec2f, origin: vec2f) -> vec2f {
+      let coord = (origin + .5 + clamp(pos,vec2f(0),vec2f(1))*(scene.field.zw-1.))/scene.atlas.xy;
       let v = textureSampleLevel(vectors,linearSampler,coord,0.);
       return (select(v.ba,v.rg,scene.clock.x>=0.)*255.-128.)*.5/scene.image.xy;
     }
@@ -109,13 +118,16 @@ function theatreGpuCamera(parent, onReady) {
   function meshFor(columns,rows) {
     const key=columns+'x'+rows;
     if (meshes.has(key)) return meshes.get(key);
-    const indices=new Uint16Array((columns-1)*(rows-1)*6);
+    // Adjacent cells share their vertices. A restart separates rows while
+    // preserving the original diagonal and winding of every painted triangle.
+    const indices=new Uint16Array(2*columns*(rows-1)+rows-2);
     let offset=0;
     for(let row=0;row<rows-1;row++){
-      for(let col=0;col<columns-1;col++){
-        const a=row*columns+col,b=a+columns;
-        indices.set([a,b,a+1,a+1,b,b+1],offset);
-        offset+=6;
+      if(row>0)indices[offset++]=0xffff;
+      for(let col=0;col<columns;col++){
+        const upper=row*columns+col;
+        indices[offset++]=upper;
+        indices[offset++]=upper+columns;
       }
     }
     const buffer=device.createBuffer({size:indices.byteLength,usage:GPUBufferUsage.INDEX|GPUBufferUsage.COPY_DST});
@@ -183,7 +195,7 @@ function theatreGpuCamera(parent, onReady) {
     const compiled = await device.createRenderPipelineAsync({layout:'auto',
       vertex:{module:shader,entryPoint:'vertex'},
       fragment:{module:shader,entryPoint:'fragment',targets:[{format}]},
-      primitive:{topology:'triangle-list'}});
+      primitive:{topology:'triangle-strip',stripIndexFormat:'uint16'}});
     if (failed) return;
     sampler = device.createSampler({minFilter:'linear',magFilter:'linear'});
     uniformBuffer = device.createBuffer({size:uniforms.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
@@ -318,10 +330,15 @@ function theatreGpuCamera(parent, onReady) {
         {binding:0,resource:sampler},{binding:1,resource:picture},{binding:2,resource:fieldView},
         {binding:3,resource:matteView},{binding:4,resource:{buffer:uniformBuffer}}
       ]});
-      uniforms.set([(index%map.columns)*map.tileWidth,Math.floor(index/map.columns)*map.tileHeight,map.tileWidth,map.tileHeight,
+      // A flat projection needs only two triangles. Material animation still
+      // samples the complete original artwork at the same resolution.
+      const projected=Math.abs(phase)>.002;
+      const columnsOnMesh=projected ? map.tileWidth : 2;
+      const rowsOnMesh=projected ? map.tileHeight : 2;
+      uniforms.set([(index%map.columns)*map.tileWidth,Math.floor(index/map.columns)*map.tileHeight,columnsOnMesh,rowsOnMesh,
         map.width,map.height,tiles?.width||atlas?.naturalWidth||1,tiles?.height||atlas?.naturalHeight||1,
         tiles ? 0 : (cell%columns)*cellWidth,tiles ? 0 : Math.floor(cell/columns)*cellHeight,
-        cellWidth,cellHeight,phase,(now%6000)*Math.PI/3000,0,0,Number(!!(tiles || atlas?.naturalWidth) && lastAtlas===atlas),Number(directional),0,0,
+        cellWidth,cellHeight,phase,(now%6000)*Math.PI/3000,index,map.columns,Number(!!(tiles || atlas?.naturalWidth) && lastAtlas===atlas),Number(directional),0,0,
         image.width,image.height,0,0]);
       writeCues(cues,now);
       device.queue.writeBuffer(uniformBuffer,0,uniforms);
@@ -330,7 +347,7 @@ function theatreGpuCamera(parent, onReady) {
         loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:1}}]});
       pass.setPipeline(pipeline);
       pass.setBindGroup(0,bindings);
-      const mesh=meshFor(map.tileWidth,map.tileHeight);
+      const mesh=meshFor(columnsOnMesh,rowsOnMesh);
       pass.setIndexBuffer(mesh.buffer,'uint16');
       pass.drawIndexed(mesh.count);
       pass.end();
