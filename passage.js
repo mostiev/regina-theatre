@@ -258,6 +258,8 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
       if (waitingFor && loaded>=waitingFor) { waitingFor=0; onChange(); }
     }
     if (loaded!==bytes.length) throw Error('Incomplete passage');
+    // The entrance may still be on frame zero when its last packet arrives.
+    if(entrance && group===4 && !controller.signal.aborted)onChange();
   }
   function present(decoded,frame) {
     if(controller.signal.aborted || (state.shown>=0 && !advancesToward(decoded,state.shown,requested)))return;

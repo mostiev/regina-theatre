@@ -236,6 +236,23 @@ const passages = new Map();
 // On a reversal reuse the compressed originals. Decoded surfaces are still
 // released on exit. Four entries cover the return across the middle rooms.
 const recentPassages = new Map();
+// The next film can take a whole refresh to register in Safari. Once the
+// opening film has finished arriving, use the reader's pause at the entrance.
+let mirrorWarmupPending=false;
+function warmMirrorExit(opening) {
+  if(mirrorWarmupPending || passages.has(1) || opening.shown!==0 || opening.bufferedFraction<1)return;
+  mirrorWarmupPending=true;
+  const start=()=>{
+    mirrorWarmupPending=false;
+    if(camera===0 && scrollY===0 && !flight && !portraitLayout.matches && !reduced.matches &&
+        !document.hidden && !navigator.connection?.saveData && passages.get(0)?.indexed===opening){
+      preparePassage(1);
+      loadPainting(scenes[1],'low');
+    }
+  };
+  if(window.requestIdleCallback)requestIdleCallback(start,{timeout:250});
+  else setTimeout(start,0);
+}
 let previousPassageView = 0;
 let passageDirection = 1;
 function coveredGardenReturn() {
@@ -935,6 +952,7 @@ function paint(now) {
     const currentPassage=preparePassage(from);
     if (view===0 && !navigator.connection?.saveData && currentPassage.indexed && !currentPassage.indexed.failed) {
       currentPassage.indexed.draw(0);
+      if(!portrait && !flight && !location.hash)warmMirrorExit(currentPassage.indexed);
     }
     if (view!==previousPassageView) passageDirection=Math.sign(view-previousPassageView);
     previousPassageView=view;
