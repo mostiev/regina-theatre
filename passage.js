@@ -108,7 +108,7 @@ const cameraDecoder = (() => {
     }
   };
 })();
-function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst=false) {
+function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst=false, savedFilm) {
   const canvas = document.createElement('canvas');
   let ctx;
   function paintOriginal(frame) {
@@ -126,6 +126,9 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
   };
   let bytes, ends, group, loaded = 0, waitingFor = 0;
   let config, format, requested = -1, originalFrame, firstReady;
+  state.completeFilm = () => {
+    if (bytes && !state.failed && loaded===bytes.length && (!tailFirst || firstReady===0)) return bytes;
+  };
   state.currentFrame = () => originalFrame;
   state.ensureCanvas = () => {
     if (!originalFrame) return;
@@ -211,7 +214,7 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
     // Start the film and its frame index together. The first frames can be
     // displayed while the rest of the same response is still arriving.
     const movieURL=tailFirst ? root+'/'+name+'/return.avc' : url;
-    const film = useRanges ? null : entrance?.response ?? fetch(movieURL,{signal:controller.signal,priority:tailFirst?'high':'auto'}).catch(()=>null);
+    const film = useRanges || savedFilm ? null : entrance?.response ?? fetch(movieURL,{signal:controller.signal,priority:tailFirst?'high':'auto'}).catch(()=>null);
     const [manifest,download] = await Promise.all([passageIndexes.get(root),film]);
     const index = manifest[name];
     if (controller.signal.aborted) return;
@@ -223,6 +226,13 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
     group = index.group;
     ends = [index.offset];
     for (const size of index.sizes) ends.push(ends.at(-1)+size);
+    if (savedFilm) {
+      bytes=savedFilm;
+      loaded=bytes.length;
+      savedFilm=undefined;
+      onChange();
+      return;
+    }
     if (useRanges) { loadBlock(0); return; }
     let response=download;
     if(tailFirst) {

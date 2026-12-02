@@ -233,8 +233,9 @@ function measure() {
 
 // The browser can fetch byte ranges and seek to nearby keyframes in either direction.
 const passages = new Map();
-// Reuse small motion fields on a reversal after the video surfaces have been released.
-const recentFields = new Map();
+// On a reversal reuse the compressed originals. Decoded surfaces are still
+// released on exit. Four entries cover the return across the middle rooms.
+const recentPassages = new Map();
 let previousPassageView = 0;
 let passageDirection = 1;
 function coveredGardenReturn() {
@@ -243,8 +244,11 @@ function coveredGardenReturn() {
 }
 function disposePassage(index,passage,remember=false) {
   if(remember && passage.wide && passage.map?.pixels && !navigator.connection?.saveData) {
-    recentFields.set(passage.url,passage.map.pixels);
-    if(recentFields.size>4)recentFields.delete(recentFields.keys().next().value);
+    recentPassages.set(passage.url, {
+      field:passage.map.pixels,
+      film:passage.indexed?.completeFilm()
+    });
+    if(recentPassages.size>4)recentPassages.delete(recentPassages.keys().next().value);
   }
   passage.map?.dispose();
   passages.delete(index);
@@ -275,11 +279,11 @@ function preparePassage(index) {
     const capture=(canvas,point,frame)=>{
       return materialEffect.capture(canvas,point,frame,portrait || garden || !!passage.map?.pixels);
     };
-    const vectors=recentFields.get(url);
-    recentFields.delete(url);
-    const tailFirst=garden && !portrait && camera-index>=.7;
-    passage.indexed=indexedPassage(name,schedule,root,url,useRanges,capture,tailFirst);
-    passage.map=prepareCameraMap(name,portrait,schedule,vectors);
+    const saved=recentPassages.get(url);
+    recentPassages.delete(url);
+    const tailFirst=!saved?.film && garden && !portrait && camera-index>=.7;
+    passage.indexed=indexedPassage(name,schedule,root,url,useRanges,capture,tailFirst,saved?.film);
+    passage.map=prepareCameraMap(name,portrait,schedule,saved?.field);
   } else nativePassage(passage);
   return passage;
 }
@@ -754,12 +758,14 @@ function queueRoomTrim(room,delay) {
   mediaTrim=setTimeout(()=>{
     function release() {
       if(lastMediaRoom!==room || portraitLayout.matches || document.hidden)return;
+      // Removing a responsive image can synchronously invalidate WebKit's
+      // backing store just like draining a player. Defer both during a gesture.
+      const remaining=220-(performance.now()-lastScrollTime);
+      if(remaining>0 || flight){queueRoomTrim(room,flight ? 350 : remaining);return;}
       trimPaintings(room);
       const stale=scenes.find((scene,index)=>Math.abs(room-index)>1 && !scene.active && !scene.staged &&
         scene!==lastPaintedScene && scene.video?.hasAttribute('src'));
       if(!stale)return;
-      const remaining=220-(performance.now()-lastScrollTime);
-      if(remaining>0 || flight){queueRoomTrim(room,flight ? 350 : remaining);return;}
       // Safari can synchronously drain the decoder here. Release just one
       // player during a pause, then let the browser process fresh input.
       stale.video.removeAttribute('src');
@@ -981,7 +987,7 @@ addEventListener('scroll',()=>{
   schedule();
 },{passive:true});
 portraitLayout.addEventListener('change',() => {
-  recentFields.clear();
+  recentPassages.clear();
   entranceDownload?.controller.abort();
   entranceDownload=undefined;
   passages.forEach((passage,index) => disposePassage(index,passage));
@@ -1001,7 +1007,7 @@ addEventListener('resize',measure);
 let releaseTimer;
 function releaseHiddenPassages() {
   if (!document.hidden) return;
-  recentFields.clear();
+  recentPassages.clear();
   materialEffect.release();
   passages.forEach((passage,index)=>disposePassage(index,passage));
   film.style.opacity='0';
@@ -1029,7 +1035,7 @@ document.addEventListener('visibilitychange',() => {
   }
 });
 reduced.addEventListener('change',() => {
-  recentFields.clear();
+  recentPassages.clear();
   measure();
 });
 new ResizeObserver(measure).observe(document.querySelector('main'));
