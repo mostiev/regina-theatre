@@ -1,32 +1,42 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#122123"><title>Регина Темир-Булат — Возраст в радость</title>
 <script>
-let startingAtEntrance = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+const navigationType = performance.getEntriesByType('navigation')[0]?.type;
+let startingAtEntrance = navigationType === 'reload' || (!navigationType && performance.navigation?.type === 1);
 if (startingAtEntrance) {
   const previousMode = history.scrollRestoration;
   history.scrollRestoration = 'manual';
   if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
-  window.scrollTo(0, 0);
-  window.addEventListener('pageshow', () => {
-    requestAnimationFrame(() => {
-      window.scrollTo(0, 0);
-      startingAtEntrance = false;
-      history.scrollRestoration = previousMode;
-    });
-  }, {once: true});
+  const returnControl = () => {
+    startingAtEntrance = false;
+    history.scrollRestoration = previousMode;
+    for (const type of inputs) window.removeEventListener(type,returnControl);
+  };
+  const inputs = ['wheel','touchstart','pointerdown','keydown','pagehide'];
+  for (const type of inputs) window.addEventListener(type,returnControl,{passive:true});
+  window.scrollTo(0,0);
+  window.addEventListener('pageshow',() => {
+    // WebKit can restore an old anchor after pageshow. An immediate user
+    // gesture cancels the reset and takes ownership of scrolling straight away.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (startingAtEntrance) window.scrollTo(0,0);
+      startingAtEntrance=false;
+    }));
+  },{once:true});
 }
 let entranceDownload;
 if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
-    matchMedia('(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference)').matches) {
-  const root = 'assets/theatre/scroll-cuts/tall';
-  const url = root + '/hall-to-mirror.mp4';
+    matchMedia('(prefers-reduced-motion:no-preference)').matches) {
+  const tall = matchMedia('(max-width:650px) and (orientation:portrait)').matches;
+  const root = 'assets/theatre/' + (tall ? 'scroll-cuts/tall' : 'travel-hd');
+  const url = root + (tall ? '/hall-to-mirror.mp4' : '/hall-to-mirror/passage.mp4');
   const controller = new AbortController();
   const response = fetch(url, {signal:controller.signal, priority:'high'}).catch(() => null);
   const index = fetch(root + '/index.json', {priority:'high'}).catch(() => null);
   entranceDownload = {url, controller, response, index};
 }
 </script>
-<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=portrait-arch-1"><script src="passage.js?v=journey-stream-2" defer></script><script src="painted-motion.js?v=portrait-stage-1" defer></script><script src="workshop-motion.js?v=stage-door-1" defer></script><script src="site.js?v=journey-stream-2" defer></script></head>
+<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=portrait-arch-1"><script src="passage.js?v=camera-path-1" defer></script><script src="painted-motion.js?v=camera-path-1" defer></script><script src="camera-motion.js?v=route-1" defer></script><script src="gpu-camera.js?v=camera-path-1" defer></script><script src="decoded-planes.js?v=camera-path-1" defer></script><script src="workshop-motion.js?v=camera-path-1" defer></script><script src="site.js?v=camera-path-1" defer></script></head>
 <body><div class="film-world" aria-hidden="true"><div class="scene first"><picture><source media="not ((max-width:650px) and (orientation:portrait))" srcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" sizes="max(100vw, 200vh)"><img alt="" decoding="async" fetchpriority="high" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></picture></div><div class="scene second"><img data-src="assets/theatre/retina/mirror.webp" alt=""></div><div class="scene third"><img data-src="assets/theatre/retina/sky.webp" alt=""></div>
 <div class="portrait-room portrait-hall"><div class="portrait-painting"></div></div>
 <div class="portrait-room portrait-mirror" hidden><div class="portrait-painting"></div></div>

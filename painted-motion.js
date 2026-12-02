@@ -34,9 +34,8 @@ const paintedMotion = (() => {
     return a.slice(1).map((v,i)=>(v+(b[i+1]-v)*u)/100);
   }
 
-  function paint(surfaces,source,index,time) {
+  function cues(index,time,width,height) {
     const paths=wide[index];
-    const width=source.videoWidth || source.width, height=source.videoHeight || source.height;
     const visible=[];
     paths.forEach((path,i)=>{
       const start=path[1][0], end=path.at(-1)[0];
@@ -48,16 +47,20 @@ const paintedMotion = (() => {
       const [x,y,w,h]=at(path,time);
       const left=Math.max(0,Math.round((x-w/2)*width)), top=Math.max(0,Math.round((y-h/2)*height));
       const sw=Math.min(width-left,Math.round(w*width)), sh=Math.min(height-top,Math.round(h*height));
-      const slot=i%2, ctx=surfaces[slot], c=ctx.canvas;
-      // Rounding the backing store up preserves source detail and avoids
-      // reallocating a GPU surface for each small change in perspective.
-      const bw=Math.ceil(sw/96)*96, bh=Math.ceil(sh/96)*96;
-      if (c.width!==bw) c.width=bw;
-      if (c.height!==bh) c.height=bh;
-      ctx.drawImage(source,left,top,sw,sh,0,0,bw,bh);
-      visible.push({slot,kind:path[0],left:left/width,top:top/height,w:sw/width,h:sh/height,alpha});
+      visible.push({slot:i%2,kind:path[0],left:left/width,top:top/height,w:sw/width,h:sh/height,alpha});
     });
     return visible;
   }
-  return {paint};
+  function paint(surfaces,source,details) {
+    const width=source.videoWidth || source.width, height=source.videoHeight || source.height;
+    for (const cue of details) {
+      const sw=Math.round(cue.w*width), sh=Math.round(cue.h*height);
+      const ctx=surfaces[cue.slot], canvas=ctx.canvas;
+      const bw=Math.ceil(sw/96)*96, bh=Math.ceil(sh/96)*96;
+      if (canvas.width!==bw) canvas.width=bw;
+      if (canvas.height!==bh) canvas.height=bh;
+      ctx.drawImage(source,Math.round(cue.left*width),Math.round(cue.top*height),sw,sh,0,0,bw,bh);
+    }
+  }
+  return {paint,cues};
 })();

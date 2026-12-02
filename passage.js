@@ -2,17 +2,28 @@
 // Each group starts with a keyframe and contains no reordered frames.
 const passageIndexes = new Map();
 let activePassage;
-function indexedPassage(name, onChange, root, url, useRanges) {
+function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1364;
-  canvas.height = 768;
-  const ctx = canvas.getContext('2d', {alpha:false});
+  let ctx;
+  function paintOriginal(frame) {
+    ctx ??= canvas.getContext('2d', {alpha:false});
+    if (!ctx) {failed();return;}
+    ctx.drawImage(frame,0,0);
+  }
   const entrance = !useRanges && entranceDownload?.url === url ? entranceDownload : null;
   if (entrance) entranceDownload = undefined;
   const controller = entrance ? entrance.controller : new AbortController();
-  const state = {canvas, shown:-1, failed:false};
+  const state = {canvas, shown:-1, failed:false,
+    get bufferedFraction(){return bytes?.length ? loaded/bytes.length : 0;}
+  };
   let decoder, bytes, ends, group, loaded = 0, waitingFor = 0, next = -1, expected = -1, sequence = 0;
-  let flushing = false, config;
+  let flushing = false, config, requested = -1, originalFrame;
+  state.ensureCanvas = () => {
+    if (!originalFrame) return;
+    paintOriginal(originalFrame);
+    originalFrame.close();
+    originalFrame=undefined;
+  };
   // On a phone the first swipe can land anywhere in a take. Fetch around
   // that frame instead of waiting for the entire preceding video to arrive.
   const blocks = new Map();
@@ -60,9 +71,9 @@ function indexedPassage(name, onChange, root, url, useRanges) {
     const film = useRanges ? null : entrance?.response ?? fetch(url,{signal:controller.signal});
     const [manifest,response] = await Promise.all([passageIndexes.get(root),film]);
     const index = manifest[name];
+    if (controller.signal.aborted) return;
     canvas.width = index.width || 1364;
     canvas.height = index.height || 768;
-    if (controller.signal.aborted) return;
     const description = Uint8Array.from(index.config.match(/../g), v=>parseInt(v,16));
     config = {codec:'avc1.'+index.config.slice(2,8),description,optimizeForLatency:true,hardwareAcceleration:"prefer-hardware"};
     group = index.group;
@@ -97,9 +108,19 @@ function indexedPassage(name, onChange, root, url, useRanges) {
       output(frame) {
         try {
           if (decoder===current && frame.timestamp===expected) {
-            ctx.drawImage(frame,0,0);
-            state.shown = next-1;
+            const decoded = next-1;
             expected = -1;
+            // A reversal can arrive during a hardware seek. Keep the nearer
+            // displayed pose until the newly requested one is available.
+            if (state.shown<0 || Math.abs(decoded-requested)<Math.abs(state.shown-requested)) {
+              originalFrame?.close();
+              originalFrame=undefined;
+              // The single GPU surface already contains the painting and its
+              // details. Materialize the 2D backup only when it is displayed.
+              if (onFrame?.(canvas,decoded,frame)) originalFrame=frame.clone();
+              else paintOriginal(frame);
+              state.shown = decoded;
+            }
             onChange();
           }
         } finally { frame.close(); }
@@ -110,6 +131,7 @@ function indexedPassage(name, onChange, root, url, useRanges) {
     decoder.configure(config);
   }
   state.draw = point => {
+    requested = point;
     let source=bytes, offset=0;
     if (useRanges && !source) {
       const block=blocks.get(point-point%(group*4));
@@ -155,10 +177,12 @@ function indexedPassage(name, onChange, root, url, useRanges) {
   };
   state.dispose = () => {
     controller.abort();
+    originalFrame?.close();
+    originalFrame=undefined;
     state.suspend();
+    blocks.clear();
     bytes = null;
   };
-  if (!ctx) state.failed = true;
-  else load().catch(failed);
+  load().catch(failed);
   return state;
 }

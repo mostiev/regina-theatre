@@ -140,6 +140,7 @@ const scenes = stops.map(([name], index) => {
   image.addEventListener('load',schedule);
   let imageFailures = 0;
   image.addEventListener('error',() => {
+    if (image.dataset.src) return;
     if (++imageFailures === 1) {
       image.closest('picture')?.querySelector('source')?.remove();
       image.removeAttribute('srcset');
@@ -165,7 +166,7 @@ function loadPainting(scene, priority = 'auto') {
     '-3072.jpg 3072w, '+full+' 3840w';
   image.src = full;
   image.decode().then(() => {
-    if (scene.video && !scene.video.hasAttribute('src') && !portraitLayout.matches && !reduced.matches && !navigator.connection?.saveData) {
+    if (!document.hidden && scene.staged && scene.video && !scene.video.hasAttribute('src') && !portraitLayout.matches && !reduced.matches && !navigator.connection?.saveData) {
       scene.video.preload = 'metadata';
       scene.video.src = ambientFile(scene);
     }
@@ -229,6 +230,7 @@ const passages = new Map();
 let previousPassageView = 0;
 let passageDirection = 1;
 function disposePassage(index,passage) {
+  passage.map?.dispose();
   passages.delete(index);
   if (passage.indexed) passage.indexed.dispose();
   else {
@@ -253,7 +255,11 @@ function preparePassage(index) {
   if (window.VideoDecoder) {
     // Stream once on ordinary connections. Data Saver can fetch just the blocks it visits.
     const useRanges=portrait && !stream && Boolean(navigator.connection?.saveData);
-    passage.indexed=indexedPassage(name,schedule,root,url,useRanges);
+    const capture=(canvas,point,frame)=>{
+      return materialEffect.capture(canvas,point,frame,portrait || garden || !!passage.map?.pixels);
+    };
+    passage.indexed=indexedPassage(name,schedule,root,url,useRanges,capture);
+    passage.map=prepareCameraMap(name,portrait,schedule);
   } else nativePassage(passage);
   return passage;
 }
@@ -288,39 +294,64 @@ const brushes = Array.from({length:2}, () => {
   return canvas.getContext('2d');
 });
 let previousSource, previousPoint;
-const materialEffect=paintedMaterials(aperture,()=>Number(film.style.opacity)>0 && !reduced.matches);
-function showPassage(source,index,point,lastFrame,t,accuracy) {
+const materialEffect=paintedMaterials(aperture,()=>Number(film.style.opacity)>0 && !reduced.matches,()=>!!frame);
+// Compile the shared camera shader while the entrance is already on screen.
+requestAnimationFrame(() => {
+  const prime = () => {
+    if (!document.hidden && !reduced.matches && !navigator.connection?.saveData && window.VideoDecoder) materialEffect.prime();
+  };
+  if (window.requestIdleCallback) requestIdleCallback(prime,{timeout:850});
+  else setTimeout(prime,80);
+});
+let visibleDetails=[], brushSource, brushPoint;
+function showPassage(source,index,point,lastFrame,t,accuracy,map=null,decoder=null) {
   const portrait=portraitLayout.matches;
   const edge=smooth(clamp(Math.min(t,1-t)/(portrait ? .045 : .12)));
   const opacity=edge*accuracy;
-  film.style.opacity = opacity;
-  if (!opacity || point<0) return;
-  if (source===previousSource && point===previousPoint) return;
-  if (film.firstChild!==source) {
-    if (film.firstChild!==aperture) film.firstChild.remove();
-    film.prepend(source);
+  film.style.opacity=opacity;
+  if (!opacity || point<0) { materialEffect.hide();return; }
+
+  const changed=source!==previousSource || point!==previousPoint;
+  const usesMatte=portrait || moves[index]==='workshop-to-garden';
+  if (changed) {
+    if (film.firstChild!==source) {
+      if (film.firstChild!==aperture) film.firstChild.remove();
+      film.prepend(source);
+    }
+    previousSource=source;
+    previousPoint=point;
+    visibleDetails=usesMatte ? [] : paintedMotion.cues(index,point/lastFrame,source.videoWidth || source.width,source.videoHeight || source.height);
   }
-  previousSource=source;
-  previousPoint=point;
-  const progress=point/lastFrame;
-  if (portrait || moves[index]==='workshop-to-garden') {
-    brushes.forEach(({canvas})=>{canvas.parentElement.hidden=true;});
-    const name=moves[index];
-    const directional=portrait && (name==='mirror-to-sky' || name==='sky-to-archive');
-    materialEffect.show(source,point,portrait ? portraitMaterials(name) : 'wide',directional);
+
+  const name=moves[index];
+  const material=portrait ? portraitMaterials(name) : usesMatte ? 'wide' : null;
+  const directional=portrait && (name==='mirror-to-sky' || name==='sky-to-archive');
+  const phase=Math.max(-1,Math.min(1,t*lastFrame-point));
+  materialEffect.show(source,point,material,directional,map,phase,visibleDetails,decoder?.ensureCanvas);
+  if (materialEffect.opaque) {
+    for(const brush of brushes) brush.canvas.parentElement.hidden=true;
+    brushSource=null;
     return;
   }
-  materialEffect.hide();
-  const details=paintedMotion.paint(brushes,source,index,progress);
-  brushes.forEach(({canvas},i) => {
-    const holder=canvas.parentElement;
-    const cue=details.find(detail => detail.slot===i);
-    holder.hidden=!cue;
-    if (!cue) return;
-    holder.dataset.kind=cue.kind;
-    Object.assign(holder.style,{left:cue.left*100+'%',top:cue.top*100+'%',
-      width:cue.w*100+'%',height:cue.h*100+'%',opacity:cue.alpha});
-  });
+  decoder?.ensureCanvas();
+  if (brushSource!==source || brushPoint!==point) {
+    paintedMotion.paint(brushes,source,visibleDetails);
+    brushes.forEach(({canvas},i)=>{
+      const holder=canvas.parentElement;
+      const cue=visibleDetails.find(detail=>detail.slot===i);
+      holder.hidden=!cue;
+      if (!cue) return;
+      holder.dataset.kind=cue.kind;
+      Object.assign(holder.style,{left:cue.left*100+'%',top:cue.top*100+'%',
+        width:cue.w*100+'%',height:cue.h*100+'%',opacity:cue.alpha});
+    });
+    brushSource=source;
+    brushPoint=point;
+  }
+  if (visibleDetails.length) {
+    const activeMap=materialEffect.position===null ? null : map;
+    placePaintedDetails(brushes,visibleDetails,activeMap,point,phase,parseFloat(aperture.style.width)/source.width);
+  }
 }
 function renderPassage(index,t) {
   const passage = preparePassage(index);
@@ -329,11 +360,13 @@ function renderPassage(index,t) {
     const point = Math.round(t*passage.lastFrame);
     indexed.draw(point);
     const accuracy = indexed.shown<0 ? 0 : clamp((.17-Math.abs(point-indexed.shown)/passage.lastFrame)/.085);
-    showPassage(indexed.canvas,index,indexed.shown,passage.lastFrame,t,accuracy);
+    showPassage(indexed.canvas,index,indexed.shown,passage.lastFrame,t,accuracy,passage.map,indexed);
     return;
   }
   if (indexed) {
     indexed.dispose();
+    passage.map?.dispose();
+    delete passage.map;
     delete passage.indexed;
     nativePassage(passage);
   }
@@ -451,6 +484,7 @@ function preparePortrait(index, priority = 'auto') {
 function warmPortraits(nearest) {
   const next = preparePortrait(nearest+1);
   if (!next?.ready || labelScroll <= 0 || navigator.connection?.saveData) return;
+  if (nearest===0 && (passages.get(0)?.indexed?.bufferedFraction ?? 1)<.70) return;
   for (let index=nearest+2; index<=Math.min(nearest+3,stops.length-1); index++) {
     if (!preparePortrait(index,'low').ready) break;
   }
@@ -495,11 +529,19 @@ function preloadFoyerPassage() {
   document.head.append(preload);
 }
 if (location.hash==='#events' || location.hash==='#shop') preloadFoyerPassage();
-function prepareAfisha() {
+function prepareAfisha(metadataOnly=false) {
   if (portraitLayout.matches) { preloadFoyerPassage(); return; }
   if (reduced.matches || navigator.connection?.saveData) return;
+  if (!metadataOnly || !afishaFilm.hasAttribute('src')) afishaFilm.preload=metadataOnly ? 'metadata' : 'auto';
   if (!afishaFilm.hasAttribute('src')) afishaFilm.src = 'assets/theatre/travel-hd/afisha.mp4';
 }
+// A visitor who stays in the hall gives Safari time to read the navigation
+// film's header before the button is pressed. Manual scrolling owns the network first.
+setTimeout(()=>{
+  if (!document.hidden && !portraitLayout.matches && !flight && camera===0 && passages.get(0)?.indexed?.shown===0) {
+    prepareAfisha(true);
+  }
+},1200);
 function leaveAfisha() {
   if (!flight?.movie && !flight?.waitingForFilm) return;
   flight.waitingForFilm = false;
@@ -531,7 +573,7 @@ afishaFilm.addEventListener('error',leaveAfisha);
 portraitLayout.addEventListener('change',leaveAfisha);
 for (const link of document.querySelectorAll('a[href="#events"]')) {
   for (const intent of ['pointerenter','focus','pointerdown']) {
-    link.addEventListener(intent,prepareAfisha,{passive:true});
+    link.addEventListener(intent,()=>prepareAfisha(),{passive:true});
   }
 }
 function interruptFlight() {
@@ -665,20 +707,36 @@ function paintPortraitRooms(view) {
 }
 
 let lastPaintedScene, lastMediaRoom=-1, mediaTrim;
+function trimRooms(room) {
+  if(room<5)materialEffect.releaseWideMatte();
+  for (const [index,scene] of scenes.entries()) {
+    const distance=Math.abs(room-index);
+    if (scene.active || scene.staged || scene===lastPaintedScene) continue;
+    if (distance>=2 && scene.video?.hasAttribute('src')) {
+      scene.video.removeAttribute('src');
+      scene.video.classList.remove('ready');
+      scene.video.load();
+    }
+    // Each Retina painting occupies about 20–33 MB once decoded. Keep the
+    // entrance, visible pair and a room on either side ready for a reversal.
+    if (index!==0 && distance>2 && scene.image.hasAttribute('src') && !scene.image.dataset.src) {
+      scene.image.dataset.src='assets/theatre/retina/'+scene.name+'.webp';
+      scene.image.removeAttribute('srcset');
+      scene.image.removeAttribute('src');
+    }
+  }
+}
 function releaseDistantMedia(room) {
   if (lastMediaRoom===room) return;
   lastMediaRoom=room;
   clearTimeout(mediaTrim);
   mediaTrim=setTimeout(() => {
-    scenes.forEach((scene,index) => {
-      const video=scene.video;
-      if (Math.abs(room-index)<2 || scene.active || !video?.hasAttribute('src')) return;
-      video.removeAttribute('src');
-      video.classList.remove('ready');
-      video.load();
-    });
-  },350);
+    const release=()=>{if(lastMediaRoom===room && !portraitLayout.matches)trimRooms(room);};
+    if (window.requestIdleCallback) requestIdleCallback(release,{timeout:650});
+    else release();
+  },450);
 }
+
 function paint(now) {
   frame=0;
   if (document.hidden) return;
@@ -822,12 +880,16 @@ function paint(now) {
     renderPassage(from,fraction);
   }
   if (!reduced.matches) {
-    preparePassage(from);
+    const currentPassage=preparePassage(from);
+    if (view===0 && !navigator.connection?.saveData && currentPassage.indexed && !currentPassage.indexed.failed) {
+      currentPassage.indexed.draw(0);
+    }
     if (view!==previousPassageView) passageDirection=Math.sign(view-previousPassageView);
     previousPassageView=view;
-    if (portrait && !navigator.connection?.saveData) {
+    if (!navigator.connection?.saveData) {
       // Give the entrance film a head start on the first immediate swipe.
-      const forwardThreshold=from===0 ? .50 : .15;
+      const entranceNeedsBandwidth=portrait && from===0 && (currentPassage.indexed?.bufferedFraction ?? 1)<.70;
+      const forwardThreshold=from===0 ? (entranceNeedsBandwidth ? .80 : .50) : .15;
       const approaching=passageDirection>0 ? fraction>forwardThreshold : fraction<.85;
       if (approaching) preparePassage(from+passageDirection);
     } else {
@@ -854,8 +916,11 @@ function paintLabels(view,fraction) {
 
 addEventListener('scroll',schedule,{passive:true});
 portraitLayout.addEventListener('change',() => {
+  entranceDownload?.controller.abort();
+  entranceDownload=undefined;
   passages.forEach((passage,index) => disposePassage(index,passage));
-  previousSource=undefined;
+  materialEffect.hide();
+  previousSource=brushSource=undefined;
   film.style.opacity='0';
   if (portraitLayout.matches) {
     for (const scene of scenes) { updateAmbient(scene,false); scene.staged=false; scene.layer.style.visibility='hidden'; }
@@ -867,8 +932,21 @@ portraitLayout.addEventListener('change',() => {
   measure();
 });
 addEventListener('resize',measure);
+let releaseTimer;
+function releaseHiddenPassages() {
+  if (!document.hidden) return;
+  materialEffect.release();
+  passages.forEach((passage,index)=>disposePassage(index,passage));
+  film.style.opacity='0';
+  if (previousSource?.parentElement===film) previousSource.remove();
+  previousSource=brushSource=undefined;
+}
+addEventListener('pagehide',releaseHiddenPassages);
+addEventListener('pageshow',schedule);
 document.addEventListener('visibilitychange',() => {
+  clearTimeout(releaseTimer);
   if (document.hidden) {
+    releaseTimer=setTimeout(releaseHiddenPassages,15000);
     for (const scene of [...scenes,...portraitFilms]) {
       if (scene.active) updateAmbient(scene,false);
     }
