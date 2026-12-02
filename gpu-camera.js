@@ -9,7 +9,7 @@ function theatreGpuCamera(parent, onReady) {
   let device, context, pipeline, initialization, failed = false;
   let submitted=0, completed=0, needsFrame=false, presentedSource, presentedPoint=null;
   let sampler, uniformBuffer, fieldTexture, matteTexture, fieldView, matteView, bindings;
-  let lastField, lastAtlas, source, point, frame, picture, pending;
+  let lastField, lastAtlas, lastCell=-1, source, point, frame, picture, pending;
   const neutral={width:1,height:1,tileWidth:2,tileHeight:2,columns:1};
   const bitmaps=new WeakMap();
   const meshes=new Map();
@@ -52,7 +52,7 @@ function theatreGpuCamera(parent, onReady) {
     }
     // The original feathered pieces, with the same pivot, dimensions and
     // amplitudes as their CSS counterparts. Only sample inside each piece.
-    fn brush(base:vec3f,pos:vec2f,rect:vec4f,detail:vec4f) -> vec3f {
+    fn brush(base:vec3f,original:vec3f,pos:vec2f,rect:vec4f,detail:vec4f) -> vec3f {
       if(detail.y<=0.) {return base;}
       let local=(pos-rect.xy)/rect.zw;
       let radial=length((local-.5)*2.);
@@ -60,7 +60,8 @@ function theatreGpuCamera(parent, onReady) {
       var p=local;
       let k=detail.x;
       let wave=detail.z;
-      var gain=1.;
+      let alpha=detail.y*clamp((1.-radial)/.52,0.,1.);
+      if(k>=7.) {return mix(base,clamp(detail.w*original,vec3f(0),vec3f(1)),alpha);}
       if(k==1.) {p.x-=.028*wave;}
       if(k==2. || k==3.) {
         p.x-=.005*wave+tan(.023562*wave)*(p.y-.1)*rect.w*scene.image.y/(rect.z*scene.image.x);
@@ -73,17 +74,15 @@ function theatreGpuCamera(parent, onReady) {
         p=center+vec2f(cos(angle)*delta.x+sin(angle)*delta.y,-sin(angle)*delta.x+cos(angle)*delta.y)/extent;
         if(k==6.) {p.x-=tan(.012217*wave)*(p.y-.1)*extent.y/extent.x;}
       }
-      if(k>=7.) {gain=detail.w;}
       if(any(p<vec2f(0)) || any(p>vec2f(1))) {return base;}
-      let alpha=detail.y*clamp((1.-radial)/.52,0.,1.);
-      return mix(base,clamp(gain*color(rect.xy+p*rect.zw),vec3f(0),vec3f(1)),alpha);
+      return mix(base,clamp(color(rect.xy+p*rect.zw),vec3f(0),vec3f(1)),alpha);
     }
     @fragment fn fragment(input: VertexOut) -> @location(0) vec4f {
       let pos=input.uv;
       let base = color(pos);
       if(scene.flags.x<.5) {
-        let first=brush(base,pos,scene.rectA,scene.detailA);
-        return vec4f(brush(first,pos,scene.rectB,scene.detailB),1);
+        let first=brush(base,base,pos,scene.rectA,scene.detailA);
+        return vec4f(brush(first,base,pos,scene.rectB,scene.detailB),1);
       }
       let cell = (scene.matteCell.xy+clamp(pos*scene.matteCell.zw,vec2f(.5),scene.matteCell.zw-.5))/scene.atlas.zw;
       let material = textureSampleLevel(matte,linearSampler,cell,0.);
@@ -91,10 +90,18 @@ function theatreGpuCamera(parent, onReady) {
       let weight = material.r*material.a;
       let lamp = (1.-material.r)*material.a;
       let phase = scene.clock.y;
-      let sway = sin(phase+.32*sin(pos.y*4.)+.25*sin(pos.x*12.));
-      var shift = mix(vec2f(4.1/1920.,.4/1080.),vec2f(.0042,.00075),material.b)*weight*sway;
-      if(scene.flags.y>.5) {shift=(material.gb*2.-1.)*vec2f(.028,.006)*weight*sin(phase);}
-      let lit = color(pos-shift) + vec3f(.092,.064,.026)*lamp*(.48+.38*sin(phase*2.)+.14*sin(phase*5.));
+      var paint=base;
+      if(weight>0.) {
+        var shift:vec2f;
+        if(scene.flags.y>.5) {
+          shift=(material.gb*2.-1.)*vec2f(.028,.006)*weight*sin(phase);
+        } else {
+          let sway=sin(phase+.32*sin(pos.y*4.)+.25*sin(pos.x*12.));
+          shift=mix(vec2f(4.1/1920.,.4/1080.),vec2f(.0042,.00075),material.b)*weight*sway;
+        }
+        paint=color(pos-shift);
+      }
+      let lit = paint + vec3f(.092,.064,.026)*lamp*(.48+.38*sin(phase*2.)+.14*sin(phase*5.));
       return vec4f(mix(base,lit,smoothstep(.004,.08,material.a)),1);
     }`;
   // A vertex for each optical-flow sample follows the original camera motion.
@@ -230,10 +237,10 @@ function theatreGpuCamera(parent, onReady) {
       uniforms.set([cue.left,cue.top,cue.w,cue.h,kind+1,cue.alpha,wave,gain],24+slot*8);
     }
   }
-  function draw(image,index,map,phase,atlas,cell,columns,cellWidth,cellHeight,directional,cues,now,ensureBackup) {
+  function draw(image,index,map,phase,atlas,cell,columns,cellWidth,cellHeight,directional,cues,now,ensureBackup,currentFrame) {
     // Avoid building a queue of obsolete full-screen views under GPU load.
     // Keep the last submitted image until there is space for the current pose.
-    if (pipeline && !failed && submitted-completed>=2 && !canvas.hidden && presentedSource===image) {
+    if (pipeline && !failed && submitted-completed>=3 && !canvas.hidden && presentedSource===image) {
       needsFrame=true;
       return true;
     }
@@ -243,9 +250,10 @@ function theatreGpuCamera(parent, onReady) {
       // A previously visited pose can already be decoded when a map arrives
       // or the viewport returns. Adopt that same painting before resuming.
       try {
-        ensureBackup?.();
+        const original=currentFrame?.();
+        if(!original)ensureBackup?.();
         pending?.frame.close();
-        pending={source:image,point:index,frame:new VideoFrame(image,{timestamp:index})};
+        pending={source:image,point:index,frame:original ? original.clone() : new VideoFrame(image,{timestamp:index})};
       } catch {disable();}
     }
     if (!failed && pipeline && pending?.source===image && pending.point===index) {
@@ -270,31 +278,50 @@ function theatreGpuCamera(parent, onReady) {
         canvas.height=image.height;
       }
       if (map.pixels && lastField!==map) {
-        fieldTexture.destroy();
-        fieldTexture=texture(map.width,map.height);
-        fieldView=fieldTexture.createView();
+        if(fieldTexture.width!==map.width || fieldTexture.height!==map.height) {
+          fieldTexture.destroy();
+          fieldTexture=texture(map.width,map.height);
+          fieldView=fieldTexture.createView();
+          bindings=null;
+        }
         device.queue.writeTexture({texture:fieldTexture},map.pixels,{bytesPerRow:map.width*4},[map.width,map.height]);
-        bindings=null;
         lastField=map;
       }
-      if(atlas?.naturalWidth)prepareMatte(atlas);
-      const entry=atlas && bitmaps.get(atlas);
-      const matteSource=entry && !entry.failed ? entry.bitmap : atlas;
-      if (atlas?.naturalWidth && matteSource && lastAtlas!==atlas) {
-        matteTexture.destroy();
-        matteTexture=texture(atlas.naturalWidth,atlas.naturalHeight,true);
-        matteView=matteTexture.createView();
-        device.queue.copyExternalImageToTexture({source:matteSource},{texture:matteTexture},[atlas.naturalWidth,atlas.naturalHeight]);
+      const tiles=atlas?.tiles?.ready ? atlas.tiles : null;
+      if (tiles && (atlas!==lastAtlas || cell!==lastCell)) {
+        if (atlas!==lastAtlas || lastCell===-1) {
+          matteTexture.destroy();
+          matteTexture=texture(tiles.width,tiles.height);
+          matteView=matteTexture.createView();
+          bindings=null;
+        }
+        device.queue.writeTexture({texture:matteTexture},tiles.get(cell),{bytesPerRow:tiles.width*4},[tiles.width,tiles.height]);
         lastAtlas=atlas;
-        bindings=null;
+        lastCell=cell;
+      } else if (!tiles && atlas?.naturalWidth && lastAtlas!==atlas) {
+        prepareMatte(atlas);
+        const entry=bitmaps.get(atlas);
+        const matteSource=entry && !entry.failed ? entry.bitmap : atlas;
+        if (matteSource) {
+          if(lastCell!==-1 || matteTexture.width!==atlas.naturalWidth || matteTexture.height!==atlas.naturalHeight) {
+            matteTexture.destroy();
+            matteTexture=texture(atlas.naturalWidth,atlas.naturalHeight,true);
+            matteView=matteTexture.createView();
+            bindings=null;
+          }
+          device.queue.copyExternalImageToTexture({source:matteSource},{texture:matteTexture},[atlas.naturalWidth,atlas.naturalHeight]);
+          lastAtlas=atlas;
+          lastCell=-1;
+        }
       }
       if (!bindings) bindings=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
         {binding:0,resource:sampler},{binding:1,resource:picture},{binding:2,resource:fieldView},
         {binding:3,resource:matteView},{binding:4,resource:{buffer:uniformBuffer}}
       ]});
       uniforms.set([(index%map.columns)*map.tileWidth,Math.floor(index/map.columns)*map.tileHeight,map.tileWidth,map.tileHeight,
-        map.width,map.height,atlas?.naturalWidth||1,atlas?.naturalHeight||1,(cell%columns)*cellWidth,Math.floor(cell/columns)*cellHeight,
-        cellWidth,cellHeight,phase,(now%6000)*Math.PI/3000,0,0,Number(!!atlas?.naturalWidth && lastAtlas===atlas),Number(directional),0,0,
+        map.width,map.height,tiles?.width||atlas?.naturalWidth||1,tiles?.height||atlas?.naturalHeight||1,
+        tiles ? 0 : (cell%columns)*cellWidth,tiles ? 0 : Math.floor(cell/columns)*cellHeight,
+        cellWidth,cellHeight,phase,(now%6000)*Math.PI/3000,0,0,Number(!!(tiles || atlas?.naturalWidth) && lastAtlas===atlas),Number(directional),0,0,
         image.width,image.height,0,0]);
       writeCues(cues,now);
       device.queue.writeBuffer(uniformBuffer,0,uniforms);
@@ -311,7 +338,7 @@ function theatreGpuCamera(parent, onReady) {
       presentedSource=image;
       presentedPoint=index+phase;
       const serial=++submitted;
-      if(serial%2===0) device.queue.onSubmittedWorkDone().then(()=>{
+      device.queue.onSubmittedWorkDone().then(()=>{
         completed=Math.max(completed,serial);
         if(needsFrame && !failed) {needsFrame=false;onReady();}
       }).catch(disable);

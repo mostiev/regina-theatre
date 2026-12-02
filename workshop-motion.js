@@ -10,14 +10,20 @@ function paintedMaterials(parent, visible, scenePaintPending) {
     image.onload=()=>{
       if(atlases.get(key)!==image)return;
       gpu?.prepareMatte(image);
-      if (atlas===image) refresh();
+      if (atlas===image) invalidate();
     };
-    image.src = name === 'wide' ? 'assets/theatre/workshop-gesture/materials.png' :
+    const legacyUrl = name === 'wide' ? 'assets/theatre/workshop-gesture/materials.png' :
       'assets/theatre/'+name+'/'+part+'.webp';
+    image.loadOriginal=()=>{if(!image.hasAttribute('src')) image.src=legacyUrl;};
+    if(name==='wide' && window.VideoDecoder && gpu && !gpu.failed && !navigator.connection?.saveData &&
+        typeof DecompressionStream==='function') {
+      image.tiles=loadGardenTiles(()=>{if(atlas===image)invalidate();},image.loadOriginal);
+    } else image.loadOriginal();
     atlases.set(key,image);
     if (atlases.size>3) {
       const oldest=[...atlases].find(([other,value])=>other!==key && value!==atlas);
       if (oldest) {
+        oldest[1].tiles?.dispose();
         gpu?.forgetMatte(oldest[1]);
         atlases.delete(oldest[0]);
       }
@@ -30,8 +36,8 @@ function paintedMaterials(parent, visible, scenePaintPending) {
   parent.prepend(canvas);
   let useDisplacement = false;
   let source, point=-1, cell=0, frame=0, draw, upload, fallback, glow;
-  let cameraMap=null, cameraPhase=0, presented=null, details=[], ensureBackup;
-  let lastViewTick=null, deferredAmbient=false;
+  let cameraMap=null, cameraPhase=0, presented=null, details=[], ensureBackup, currentFrame;
+  let lastViewTick=null, deferredAmbient=false, dirty=false;
   let uploadedMap, uploadedSource, uploadedPoint=-1, uploadedAtlas;
   const planes=decodedPlanes();
   let pendingFrame=null, pendingSource=null, pendingPoint=-1, nativeUpload;
@@ -40,12 +46,20 @@ function paintedMaterials(parent, visible, scenePaintPending) {
     pendingFrame=null;
     pendingSource=null;
   }
-  const gpu=theatreGpuCamera(parent,()=>{if(source) {refresh();schedule();}});
+  // Atlas, decoder and GPU notifications can arrive together between paints.
+  // Submit one view at the current scroll position on the next display tick.
+  function invalidate() {
+    if (!source) return;
+    dirty=true;
+    schedule();
+  }
+  const gpu=theatreGpuCamera(parent,invalidate);
   function drawGpu(now) {
-    return gpu?.draw(source,point,cameraMap,cameraPhase,atlas,cell,columns,cellWidth,cellHeight,useDisplacement,details,now,ensureBackup);
+    return gpu?.draw(source,point,cameraMap,cameraPhase,atlas,cell,columns,cellWidth,cellHeight,useDisplacement,details,now,ensureBackup,currentFrame);
   }
   let preparing = false, trimTextures;
   function hasMatte() {return Boolean(atlas?.naturalWidth);}
+  function hasLivingDetails(){return hasMatte() || atlas?.tiles?.ready || details.length>0;}
   function hasMotion() {return Boolean(cameraMap?.pixels && Math.abs(cameraPhase)>.002);}
 
   function setup() {
@@ -119,7 +133,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
         return;
       }
       install();
-      if (source) refresh();
+      invalidate();
     }
     function install() {
       if (!gl.getProgramParameter(program,gl.LINK_STATUS)) return useFallback();
@@ -228,7 +242,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
       canvas.addEventListener('webglcontextlost',()=>{
         presented=null;
         useFallback();
-        refresh();
+        invalidate();
       },{once:true});
       gl.viewport(0,0,canvas.width,canvas.height);
     }
@@ -276,7 +290,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
   }
   function tick(now) {
     frame=0;
-    if (!source || document.hidden || !visible() || (!hasMatte() && !details.length)) return;
+    if (!source || document.hidden || !visible() || !hasLivingDetails()) return;
     if (scenePaintPending() || lastViewTick===document.timeline.currentTime) {
       deferredAmbient=scenePaintPending();
       frame=requestAnimationFrame(tick);
@@ -298,6 +312,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
     presented=null;
   }
   function refresh() {
+    dirty=false;
     if (!source || !visible()) {conceal();return;}
     lastViewTick=document.timeline.currentTime;
     deferredAmbient=false;
@@ -305,9 +320,10 @@ function paintedMaterials(parent, visible, scenePaintPending) {
       canvas.hidden=true;
       if(fallback) fallback.hidden=glow.hidden=true;
       presented=gpu.position;
-      if((hasMatte() || details.length) && !frame)frame=requestAnimationFrame(tick);
+      if(hasLivingDetails() && !frame)frame=requestAnimationFrame(tick);
       return;
     }
+    if(gpu?.failed || source instanceof HTMLVideoElement)atlas?.loadOriginal();
     ensureBackup?.();
     if (!hasMatte() && !hasMotion()) {conceal();return;}
     const width=source.videoWidth || source.width, height=source.videoHeight || source.height;
@@ -330,7 +346,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
   }
 
   document.addEventListener('visibilitychange',()=>{
-    if (!document.hidden) refresh();
+    if (!document.hidden) invalidate();
   });
   return {
     prepare,
@@ -350,16 +366,17 @@ function paintedMaterials(parent, visible, scenePaintPending) {
     },
     get position(){return presented;},
     get opaque(){return !!gpu?.active;},
-    show(image,index,name,displacement,map,phase,cues=[],backup){
+    show(image,index,name,displacement,map,phase,cues=[],backup,original){
       details=cues;
       ensureBackup=backup;
+      currentFrame=original;
       const wide=name==='wide';
       const part=wide ? 0 : Math.floor(index/72);
       const next=name ? prepare(name,part) : null;
       const readyMap=map?.pixels && (!fallback || (gpu && !gpu.failed)) ? map : null;
       if(!readyMap || Math.abs(phase)<.002)phase=0;
       if(source===image && point===index && atlas===next && cameraMap===readyMap && cameraPhase===phase){
-        if(deferredAmbient) refresh();
+        if(deferredAmbient || dirty) refresh();
         return;
       }
       source=image;
@@ -379,6 +396,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
     releaseWideMatte(){
       const image=atlases.get('wide/0');
       if(!image || (source && atlas===image))return;
+      image.tiles?.dispose();
       gpu?.forgetMatte(image);
       atlases.delete('wide/0');
       if(atlas===image)atlas=null;
@@ -386,7 +404,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
     },
     release(){
       this.hide();
-      for(const image of atlases.values())gpu?.forgetMatte(image);
+      for(const image of atlases.values()){image.tiles?.dispose();gpu?.forgetMatte(image);}
       atlases.clear();
       atlas=uploadedAtlas=null;
       canvas.width=canvas.height=1;
@@ -401,7 +419,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
       releaseFrame();
       if(!source)return;
       source=null;
-      ensureBackup=null;
+      ensureBackup=currentFrame=null;
       cameraMap=null;
       uploadedSource=null;
       uploadedMap=null;

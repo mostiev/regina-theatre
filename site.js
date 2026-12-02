@@ -137,7 +137,6 @@ const scenes = stops.map(([name], index) => {
   }
   const image = layer.querySelector('img');
   image.decoding = 'async';
-  image.addEventListener('load',schedule);
   let imageFailures = 0;
   image.addEventListener('error',() => {
     if (image.dataset.src) return;
@@ -150,7 +149,16 @@ const scenes = stops.map(([name], index) => {
     if (imageFailures > 2) return;
     setTimeout(() => { image.dataset.src = image.src; schedule(); },1500*imageFailures);
   });
-  return attachAmbient({name,layer,image,active:false},layer,index);
+  const scene=attachAmbient({name,layer,image,active:false},layer,index);
+  image.addEventListener('load',()=>{
+    if (!document.hidden && scene.staged && scene.video && !scene.video.hasAttribute('src') &&
+        !portraitLayout.matches && !reduced.matches && !navigator.connection?.saveData) {
+      scene.video.preload='metadata';
+      scene.video.src=ambientFile(scene);
+    }
+    schedule();
+  });
+  return scene;
 });
 function ambientFile(scene) {
   return 'assets/theatre/cinema/'+scene.name+(scene.name==='sky' ? '.mp4?v=swing' : '.mp4');
@@ -165,12 +173,6 @@ function loadPainting(scene, priority = 'auto') {
   image.srcset = 'assets/theatre/display/'+name+'-2048.jpg 2048w, assets/theatre/display/'+name+
     '-3072.jpg 3072w, '+full+' 3840w';
   image.src = full;
-  image.decode().then(() => {
-    if (!document.hidden && scene.staged && scene.video && !scene.video.hasAttribute('src') && !portraitLayout.matches && !reduced.matches && !navigator.connection?.saveData) {
-      scene.video.preload = 'metadata';
-      scene.video.src = ambientFile(scene);
-    }
-  }).catch(() => {});
 }
 const film = document.createElement('div');
 film.className = 'travel-frame';
@@ -227,11 +229,18 @@ function measure() {
 
 // The browser can fetch byte ranges and seek to nearby keyframes in either direction.
 const passages = new Map();
+// Reuse small motion fields on a reversal after the video surfaces have been released.
+const recentFields = new Map();
 let previousPassageView = 0;
 let passageDirection = 1;
-function disposePassage(index,passage) {
+function disposePassage(index,passage,remember=false) {
+  if(remember && passage.wide && passage.map?.pixels && !navigator.connection?.saveData) {
+    recentFields.set(passage.url,passage.map.pixels);
+    if(recentFields.size>4)recentFields.delete(recentFields.keys().next().value);
+  }
   passage.map?.dispose();
   passages.delete(index);
+  if(!passages.size)cameraDecoder.close();
   if (passage.indexed) passage.indexed.dispose();
   else {
     passage.video.removeAttribute('src');
@@ -249,7 +258,7 @@ function preparePassage(index) {
   const folder=portrait ? portraitFolder : 'travel-hd';
   const root='assets/theatre/'+folder;
   const url=root+'/'+name+(portrait ? '.mp4' : '/passage.mp4');
-  const passage={url,lastFrame:portrait ? 212 : 141,fps:portrait ? 60 : 24};
+  const passage={url,wide:!portrait,lastFrame:portrait ? 212 : 141,fps:portrait ? 60 : 24};
   if (portrait || garden) materialEffect.prepare(portrait ? portraitMaterials(name) : 'wide');
   passages.set(index,passage);
   if (window.VideoDecoder) {
@@ -258,8 +267,10 @@ function preparePassage(index) {
     const capture=(canvas,point,frame)=>{
       return materialEffect.capture(canvas,point,frame,portrait || garden || !!passage.map?.pixels);
     };
+    const vectors=recentFields.get(url);
+    recentFields.delete(url);
     passage.indexed=indexedPassage(name,schedule,root,url,useRanges,capture);
-    passage.map=prepareCameraMap(name,portrait,schedule);
+    passage.map=prepareCameraMap(name,portrait,schedule,vectors);
   } else nativePassage(passage);
   return passage;
 }
@@ -327,10 +338,12 @@ function showPassage(source,index,point,lastFrame,t,accuracy,map=null,decoder=nu
   const material=portrait ? portraitMaterials(name) : usesMatte ? 'wide' : null;
   const directional=portrait && (name==='mirror-to-sky' || name==='sky-to-archive');
   const phase=Math.max(-1,Math.min(1,t*lastFrame-point));
-  materialEffect.show(source,point,material,directional,map,phase,visibleDetails,decoder?.ensureCanvas);
+  materialEffect.show(source,point,material,directional,map,phase,visibleDetails,decoder?.ensureCanvas,decoder?.currentFrame);
   if (materialEffect.opaque) {
-    for(const brush of brushes) brush.canvas.parentElement.hidden=true;
-    brushSource=null;
+    if(brushSource!==null) {
+      for(const brush of brushes) brush.canvas.parentElement.hidden=true;
+      brushSource=null;
+    }
     return;
   }
   decoder?.ensureCanvas();
@@ -706,35 +719,44 @@ function paintPortraitRooms(view) {
   });
 }
 
-let lastPaintedScene, lastMediaRoom=-1, mediaTrim;
-function trimRooms(room) {
+let lastPaintedScene, lastMediaRoom=-1, mediaTrim, lastScrollTime=0;
+function trimPaintings(room) {
   if(room<5)materialEffect.releaseWideMatte();
-  for (const [index,scene] of scenes.entries()) {
-    const distance=Math.abs(room-index);
-    if (scene.active || scene.staged || scene===lastPaintedScene) continue;
-    if (distance>=2 && scene.video?.hasAttribute('src')) {
-      scene.video.removeAttribute('src');
-      scene.video.classList.remove('ready');
-      scene.video.load();
-    }
-    // Each Retina painting occupies about 20–33 MB once decoded. Keep the
-    // entrance, visible pair and a room on either side ready for a reversal.
-    if (index!==0 && distance>2 && scene.image.hasAttribute('src') && !scene.image.dataset.src) {
+  for(const [index,scene] of scenes.entries()){
+    if(index===0 || Math.abs(room-index)<=1 || scene.active || scene.staged || scene===lastPaintedScene)continue;
+    if(scene.image.hasAttribute('src') && !scene.image.dataset.src){
       scene.image.dataset.src='assets/theatre/retina/'+scene.name+'.webp';
-      scene.image.removeAttribute('srcset');
       scene.image.removeAttribute('src');
+      scene.image.removeAttribute('srcset');
     }
   }
 }
-function releaseDistantMedia(room) {
-  if (lastMediaRoom===room) return;
-  lastMediaRoom=room;
+function queueRoomTrim(room,delay) {
   clearTimeout(mediaTrim);
-  mediaTrim=setTimeout(() => {
-    const release=()=>{if(lastMediaRoom===room && !portraitLayout.matches)trimRooms(room);};
-    if (window.requestIdleCallback) requestIdleCallback(release,{timeout:650});
+  mediaTrim=setTimeout(()=>{
+    function release() {
+      if(lastMediaRoom!==room || portraitLayout.matches || document.hidden)return;
+      trimPaintings(room);
+      const stale=scenes.find((scene,index)=>Math.abs(room-index)>1 && !scene.active && !scene.staged &&
+        scene!==lastPaintedScene && scene.video?.hasAttribute('src'));
+      if(!stale)return;
+      const remaining=220-(performance.now()-lastScrollTime);
+      if(remaining>0 || flight){queueRoomTrim(room,flight ? 350 : remaining);return;}
+      // Safari can synchronously drain the decoder here. Release just one
+      // player during a pause, then let the browser process fresh input.
+      stale.video.removeAttribute('src');
+      stale.video.classList.remove('ready');
+      stale.video.load();
+      queueRoomTrim(room,80);
+    }
+    if(window.requestIdleCallback)requestIdleCallback(release,{timeout:650});
     else release();
-  },450);
+  },delay);
+}
+function releaseDistantMedia(room) {
+  if(lastMediaRoom===room)return;
+  lastMediaRoom=room;
+  queueRoomTrim(room,200);
 }
 
 function paint(now) {
@@ -870,7 +892,7 @@ function paint(now) {
   });
   for (const [index,passage] of passages) {
     if (Math.abs(index-from)>1 || reduced.matches) {
-      disposePassage(index,passage);
+      disposePassage(index,passage,!reduced.matches);
     }
   }
   if (reduced.matches || fraction===0 || fraction===1) {
@@ -914,8 +936,12 @@ function paintLabels(view,fraction) {
   if (scale!==progressScale) { progressBar.style.transform='scaleX('+scale+')'; progressScale=scale; }
 }
 
-addEventListener('scroll',schedule,{passive:true});
+addEventListener('scroll',()=>{
+  lastScrollTime=performance.now();
+  schedule();
+},{passive:true});
 portraitLayout.addEventListener('change',() => {
+  recentFields.clear();
   entranceDownload?.controller.abort();
   entranceDownload=undefined;
   passages.forEach((passage,index) => disposePassage(index,passage));
@@ -935,6 +961,7 @@ addEventListener('resize',measure);
 let releaseTimer;
 function releaseHiddenPassages() {
   if (!document.hidden) return;
+  recentFields.clear();
   materialEffect.release();
   passages.forEach((passage,index)=>disposePassage(index,passage));
   film.style.opacity='0';
@@ -962,6 +989,7 @@ document.addEventListener('visibilitychange',() => {
   }
 });
 reduced.addEventListener('change',() => {
+  recentFields.clear();
   measure();
 });
 new ResizeObserver(measure).observe(document.querySelector('main'));

@@ -1,7 +1,64 @@
 // The index describes the short GOPs in the seven scroll videos.
 // Each group starts with a keyframe and contains no reordered frames.
 const passageIndexes = new Map();
-let activePassage;
+// Every submitted group starts with a keyframe. Safari can therefore
+// use the same configured hardware session for another film with identical
+// decoder parameters, including on a change of scroll direction.
+const cameraDecoder = (() => {
+  let decoder, format, pending, selected;
+  function close() {
+    const previous=decoder;
+    decoder=undefined;
+    pending=undefined;
+    selected=undefined;
+    if(previous && previous.state!=='closed') previous.close();
+  }
+  function reject(job) {
+    if(pending!==job)return;
+    close();
+    job.fail();
+    job.change();
+  }
+  function submit(job,bytes,offset,ends,key) {
+    if(pending)return;
+    try {
+      if(!decoder || decoder.state==='closed' || format!==job.format) {
+        close();
+        const current=new VideoDecoder({
+          output(frame) {
+            try {
+              const work=pending;
+              if(decoder===current && work && work.owner===selected && frame.timestamp===work.point) {
+                work.present(frame);
+              }
+            } finally {frame.close();}
+          },
+          error(){
+            if(decoder!==current)return;
+            if(pending)reject(pending);
+            else close();
+          }
+        });
+        decoder=current;
+        format=job.format;
+        pending=job;
+        decoder.configure(job.config);
+      }
+      selected=job.owner;
+      pending=job;
+      for(let i=key;i<=job.point;i++) {
+        decoder.decode(new EncodedVideoChunk({type:i===key?'key':'delta',timestamp:i,
+          data:bytes.subarray(ends[i]-offset,ends[i+1]-offset)}));
+      }
+      decoder.flush().then(()=>{
+        if(pending!==job)return;
+        pending=undefined;
+        job.change();
+      },()=>reject(job));
+    } catch {if(pending===job)reject(job);else {close();job.fail();}}
+  }
+  return {submit,close,select(owner){selected=owner;},get busy(){return !!pending;}};
+})();
 function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
   const canvas = document.createElement('canvas');
   let ctx;
@@ -16,8 +73,9 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
   const state = {canvas, shown:-1, failed:false,
     get bufferedFraction(){return bytes?.length ? loaded/bytes.length : 0;}
   };
-  let decoder, bytes, ends, group, loaded = 0, waitingFor = 0, next = -1, expected = -1, sequence = 0;
-  let flushing = false, config, requested = -1, originalFrame;
+  let bytes, ends, group, loaded = 0, waitingFor = 0;
+  let config, format, requested = -1, originalFrame;
+  state.currentFrame = () => originalFrame;
   state.ensureCanvas = () => {
     if (!originalFrame) return;
     paintOriginal(originalFrame);
@@ -76,6 +134,7 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
     canvas.height = index.height || 768;
     const description = Uint8Array.from(index.config.match(/../g), v=>parseInt(v,16));
     config = {codec:'avc1.'+index.config.slice(2,8),description,optimizeForLatency:true,hardwareAcceleration:"prefer-hardware"};
+    format=index.config;
     group = index.group;
     ends = [index.offset];
     for (const size of index.sizes) ends.push(ends.at(-1)+size);
@@ -92,46 +151,18 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
     }
     if (loaded!==bytes.length) throw Error('Incomplete passage');
   }
-  state.suspend = () => {
-    const previous = decoder;
-    decoder = undefined;
-    expected = -1;
-    flushing = false;
-    if (previous && previous.state!=='closed') previous.close();
-    if (activePassage===state) activePassage=undefined;
-  };
-  function activate() {
-    if (decoder) return;
-    activePassage?.suspend();
-    activePassage=state;
-    const current = new VideoDecoder({
-      output(frame) {
-        try {
-          if (decoder===current && frame.timestamp===expected) {
-            const decoded = next-1;
-            expected = -1;
-            // A reversal can arrive during a hardware seek. Keep the nearer
-            // displayed pose until the newly requested one is available.
-            if (state.shown<0 || Math.abs(decoded-requested)<Math.abs(state.shown-requested)) {
-              originalFrame?.close();
-              originalFrame=undefined;
-              // The single GPU surface already contains the painting and its
-              // details. Materialize the 2D backup only when it is displayed.
-              if (onFrame?.(canvas,decoded,frame)) originalFrame=frame.clone();
-              else paintOriginal(frame);
-              state.shown = decoded;
-            }
-            onChange();
-          }
-        } finally { frame.close(); }
-      },
-      error() { if (decoder===current) failed(); }
-    });
-    decoder=current;
-    decoder.configure(config);
+  function present(decoded,frame) {
+    if(controller.signal.aborted || (state.shown>=0 && Math.abs(decoded-requested)>=Math.abs(state.shown-requested)))return;
+    originalFrame?.close();
+    originalFrame=undefined;
+    if(onFrame?.(canvas,decoded,frame))originalFrame=frame.clone();
+    else paintOriginal(frame);
+    state.shown=decoded;
+    onChange();
   }
   state.draw = point => {
     requested = point;
+    cameraDecoder.select(state);
     let source=bytes, offset=0;
     if (useRanges && !source) {
       const block=blocks.get(point-point%(group*4));
@@ -153,33 +184,14 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
       point=low-1;
       if (point<0) return;
     }
-    if (flushing || expected!==-1 || state.shown===point || state.failed) return;
-    const key = point-point%group;
-    const start = key;
-    expected = sequence+point-start+1;
-    next = point+1;
-    try {
-      activate();
-      for (let i=start;i<=point;i++) {
-        decoder.decode(new EncodedVideoChunk({type:i===key?'key':'delta',timestamp:++sequence,
-          data:source.subarray(ends[i]-offset,ends[i+1]-offset)}));
-      }
-      // Some hardware decoders buffer an entire short seek. Drain it before the
-      // next request; following submissions always start with a keyframe.
-      flushing = true;
-      const current = decoder;
-      current.flush().then(() => {
-        if (decoder!==current) return;
-        flushing = false;
-        if (!controller.signal.aborted) onChange();
-      },() => { if (decoder===current) failed(); });
-    } catch { failed(); }
+    if(cameraDecoder.busy || state.shown===point || state.failed)return;
+    cameraDecoder.submit({owner:state,point,config,format,change:onChange,fail:failed,
+      present:frame=>present(point,frame)},source,offset,ends,point-point%group);
   };
   state.dispose = () => {
     controller.abort();
     originalFrame?.close();
     originalFrame=undefined;
-    state.suspend();
     blocks.clear();
     bytes = null;
   };
