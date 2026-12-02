@@ -14,6 +14,7 @@ const stops = [
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
 const portraitStreams = {
   'mirror-to-sky': 'portrait-stage-door',
+  'sky-to-archive': 'portrait-wardrobe',
   'foyer-to-workshop': 'portrait-arch'
 };
 function portraitMaterials(name) {
@@ -303,7 +304,8 @@ function showPassage(source,index,point,lastFrame,t,accuracy) {
   if (portrait || moves[index]==='workshop-to-garden') {
     brushes.forEach(({canvas})=>{canvas.parentElement.hidden=true;});
     const name=moves[index];
-    materialEffect.show(source,point,portrait ? portraitMaterials(name) : 'wide',portrait && name==='mirror-to-sky');
+    const directional=portrait && (name==='mirror-to-sky' || name==='sky-to-archive');
+    materialEffect.show(source,point,portrait ? portraitMaterials(name) : 'wide',directional);
     return;
   }
   materialEffect.hide();
