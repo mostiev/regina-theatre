@@ -59,7 +59,7 @@ const cameraDecoder = (() => {
   }
   return {submit,close,select(owner){selected=owner;},get busy(){return !!pending;}};
 })();
-function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
+function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst=false) {
   const canvas = document.createElement('canvas');
   let ctx;
   function paintOriginal(frame) {
@@ -71,10 +71,11 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
   if (entrance) entranceDownload = undefined;
   const controller = entrance ? entrance.controller : new AbortController();
   const state = {canvas, shown:-1, failed:false,
+    get receivingReturn(){return tailFirst && firstReady!==0;},
     get bufferedFraction(){return bytes?.length ? loaded/bytes.length : 0;}
   };
   let bytes, ends, group, loaded = 0, waitingFor = 0;
-  let config, format, requested = -1, originalFrame;
+  let config, format, requested = -1, originalFrame, firstReady;
   state.currentFrame = () => originalFrame;
   state.ensureCanvas = () => {
     if (!originalFrame) return;
@@ -116,6 +117,39 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
     state.failed = true;
     onChange();
   }
+  // The camera can enter the garden take from either end. These are the
+  // same H.264 packets, with complete keyframe groups delivered exit first.
+  async function readReturn(response) {
+    if(!response?.ok)throw Error('Return film unavailable');
+    const reader=response.body.getReader();
+    firstReady=ends.length-1;
+    let start=Math.floor((firstReady-1)/group)*group;
+    let at=ends[start];
+    bytes=new Uint8Array(ends.at(-1));
+    loaded=ends[0];
+    for(;;) {
+      const {value,done}=await reader.read();
+      if(done)break;
+      if(controller.signal.aborted)return;
+      let used=0;
+      while(used<value.length) {
+        if(firstReady===0)throw Error('Unexpected return film data');
+        const size=Math.min(ends[firstReady]-at,value.length-used);
+        bytes.set(value.subarray(used,used+size),at);
+        at+=size;
+        used+=size;
+        loaded+=size;
+        if(at===ends[firstReady]) {
+          const waiting=requested>=0 && requested<firstReady;
+          firstReady=start;
+          start=Math.max(0,start-group);
+          at=ends[start];
+          if(waiting)onChange();
+        }
+      }
+    }
+    if(firstReady!==0)throw Error('Incomplete return film');
+  }
   async function load() {
     if (!passageIndexes.has(root)) {
       const request = entrance?.index ?? fetch(root+'/index.json');
@@ -126,8 +160,9 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
     }
     // Start the film and its frame index together. The first frames can be
     // displayed while the rest of the same response is still arriving.
-    const film = useRanges ? null : entrance?.response ?? fetch(url,{signal:controller.signal});
-    const [manifest,response] = await Promise.all([passageIndexes.get(root),film]);
+    const movieURL=tailFirst ? root+'/'+name+'/return.avc' : url;
+    const film = useRanges ? null : entrance?.response ?? fetch(movieURL,{signal:controller.signal,priority:tailFirst?'high':'auto'}).catch(()=>null);
+    const [manifest,download] = await Promise.all([passageIndexes.get(root),film]);
     const index = manifest[name];
     if (controller.signal.aborted) return;
     canvas.width = index.width || 1364;
@@ -139,6 +174,19 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
     ends = [index.offset];
     for (const size of index.sizes) ends.push(ends.at(-1)+size);
     if (useRanges) { loadBlock(0); return; }
+    let response=download;
+    if(tailFirst) {
+      try {await readReturn(response);return;}
+      catch {
+        if(controller.signal.aborted)return;
+        tailFirst=false;
+        bytes=null;
+        loaded=0;
+        waitingFor=1;
+        onChange();
+        response=await fetch(url,{signal:controller.signal});
+      }
+    }
     if (!response?.ok) throw Error(response?.status || 'Camera download failed');
     bytes = new Uint8Array(ends.at(-1));
     const reader = response.body.getReader();
@@ -171,7 +219,10 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame) {
       offset=block.offset;
     }
     if (!source) { waitingFor=1; return; }
-    if (source===bytes && loaded<ends[point+1]) {
+    if(tailFirst) {
+      if(firstReady===ends.length-1)return;
+      point=Math.max(point,firstReady);
+    } else if (source===bytes && loaded<ends[point+1]) {
       // The network can trail a cold swipe by a few frames. Show the closest
       // complete frame now and request the exact pose as more bytes arrive.
       let low=0, high=point;

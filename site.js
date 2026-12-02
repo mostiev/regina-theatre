@@ -151,7 +151,7 @@ const scenes = stops.map(([name], index) => {
   });
   const scene=attachAmbient({name,layer,image,active:false},layer,index);
   image.addEventListener('load',()=>{
-    if (!document.hidden && scene.staged && scene.video && !scene.video.hasAttribute('src') &&
+    if (!document.hidden && scene.staged && scene.video && !coveredGardenReturn() && !scene.video.hasAttribute('src') &&
         !portraitLayout.matches && !reduced.matches && !navigator.connection?.saveData) {
       scene.video.preload='metadata';
       scene.video.src=ambientFile(scene);
@@ -233,6 +233,10 @@ const passages = new Map();
 const recentFields = new Map();
 let previousPassageView = 0;
 let passageDirection = 1;
+function coveredGardenReturn() {
+  const take=passages.get(6)?.indexed;
+  return take?.receivingReturn && camera>6 && camera<7 && previousSource===take.canvas && Number(film.style.opacity)===1;
+}
 function disposePassage(index,passage,remember=false) {
   if(remember && passage.wide && passage.map?.pixels && !navigator.connection?.saveData) {
     recentFields.set(passage.url,passage.map.pixels);
@@ -269,7 +273,8 @@ function preparePassage(index) {
     };
     const vectors=recentFields.get(url);
     recentFields.delete(url);
-    passage.indexed=indexedPassage(name,schedule,root,url,useRanges,capture);
+    const tailFirst=garden && !portrait && camera-index>=.7;
+    passage.indexed=indexedPassage(name,schedule,root,url,useRanges,capture,tailFirst);
     passage.map=prepareCameraMap(name,portrait,schedule,vectors);
   } else nativePassage(passage);
   return passage;
@@ -860,6 +865,7 @@ function paint(now) {
   if (!portrait && baseReady) lastPaintedScene = scenes[from];
   if (!portrait && weights===1 && nextReady) lastPaintedScene = scenes[from+1];
   const backing = !portrait && !baseReady ? lastPaintedScene : null;
+  const coveredReturn=!portrait && coveredGardenReturn();
   scenes.forEach((scene,index)=>{
     if (portrait) return;
     if (scene===backing) {
@@ -887,7 +893,10 @@ function paint(now) {
     scene.layer.style.visibility=visible ? 'visible' : 'hidden';
     const entrance = index===0;
     const animated = Math.abs(view-index)<.55 || weight>0;
-    const active = visible && animated && (entrance || scene.image.naturalWidth>0) && !reduced.matches;
+    // Let the visible return film reach the playhead before starting a new
+    // ambient player underneath it. Existing animations keep their clocks.
+    const needsPlayer=scene.active || !coveredReturn || (index===from && fraction<.22);
+    const active = visible && animated && needsPlayer && (entrance || scene.image.naturalWidth>0) && !reduced.matches;
     updateAmbient(scene,active,ambientFile(scene));
   });
   for (const [index,passage] of passages) {
@@ -913,7 +922,9 @@ function paint(now) {
       const entranceNeedsBandwidth=portrait && from===0 && (currentPassage.indexed?.bufferedFraction ?? 1)<.70;
       const forwardThreshold=from===0 ? (entranceNeedsBandwidth ? .80 : .50) : .15;
       const approaching=passageDirection>0 ? fraction>forwardThreshold : fraction<.85;
-      if (approaching) preparePassage(from+passageDirection);
+      if (approaching && (!currentPassage.indexed?.receivingReturn || fraction<.25)) {
+        preparePassage(from+passageDirection);
+      }
     } else {
       if (fraction>.65) preparePassage(from+1);
       if (fraction<.35) preparePassage(from-1);
