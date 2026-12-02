@@ -13,7 +13,7 @@ const stops = [
 ];
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
 const portraitPassageFolders = {
-  'foyer-to-workshop': 'portrait-arch',
+  'foyer-to-workshop': 'portrait-arch/stream',
   'workshop-to-garden': 'portrait-garden'
 };
 const portraitHall = world.querySelector('.portrait-hall');
@@ -242,8 +242,12 @@ function preparePassage(index) {
   const passage={url,lastFrame:portrait ? 212 : 141,fps:portrait ? 60 : 24};
   if (portrait || garden) materialEffect.prepare(portrait ? name : 'wide');
   passages.set(index,passage);
-  if (window.VideoDecoder) passage.indexed=indexedPassage(name,schedule,root,url,portrait);
-  else nativePassage(passage);
+  if (window.VideoDecoder) {
+    // The foyer take loads in one stream while the camera approaches from rehearsal.
+    // Its short groups can be decoded as soon as their bytes arrive.
+    const useRanges=portrait && name!=='foyer-to-workshop';
+    passage.indexed=indexedPassage(name,schedule,root,url,useRanges);
+  } else nativePassage(passage);
   return passage;
 }
 function nativePassage(passage) {
