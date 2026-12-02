@@ -7,7 +7,9 @@ function indexedPassage(name, onChange, root, url, useRanges) {
   canvas.width = 1364;
   canvas.height = 768;
   const ctx = canvas.getContext('2d', {alpha:false});
-  const controller = new AbortController();
+  const entrance = !useRanges && entranceDownload?.url === url ? entranceDownload : null;
+  if (entrance) entranceDownload = undefined;
+  const controller = entrance ? entrance.controller : new AbortController();
   const state = {canvas, shown:-1, failed:false};
   let decoder, bytes, ends, group, loaded = 0, waitingFor = 0, next = -1, expected = -1, sequence = 0;
   let flushing = false, config;
@@ -46,16 +48,17 @@ function indexedPassage(name, onChange, root, url, useRanges) {
     onChange();
   }
   async function load() {
-    if (!passageIndexes.has(root)) passageIndexes.set(root,fetch(root+'/index.json').then(r => {
-      if (!r.ok) throw Error(r.status);
-      return r.json();
-    }).catch(e => { passageIndexes.delete(root); throw e; }));
+    if (!passageIndexes.has(root)) {
+      const request = entrance?.index ?? fetch(root+'/index.json');
+      passageIndexes.set(root,request.then(r => {
+        if (!r?.ok) throw Error(r?.status || 'Frame index unavailable');
+        return r.json();
+      }).catch(e => { passageIndexes.delete(root); throw e; }));
+    }
     // Start the film and its frame index together. The first frames can be
     // displayed while the rest of the same response is still arriving.
-    const [manifest,response] = await Promise.all([
-      passageIndexes.get(root),
-      useRanges ? null : fetch(url,{signal:controller.signal})
-    ]);
+    const film = useRanges ? null : entrance?.response ?? fetch(url,{signal:controller.signal});
+    const [manifest,response] = await Promise.all([passageIndexes.get(root),film]);
     const index = manifest[name];
     canvas.width = index.width || 1364;
     canvas.height = index.height || 768;
@@ -66,7 +69,7 @@ function indexedPassage(name, onChange, root, url, useRanges) {
     ends = [index.offset];
     for (const size of index.sizes) ends.push(ends.at(-1)+size);
     if (useRanges) { loadBlock(0); return; }
-    if (!response.ok) throw Error(response.status);
+    if (!response?.ok) throw Error(response?.status || 'Camera download failed');
     bytes = new Uint8Array(ends.at(-1));
     const reader = response.body.getReader();
     while (true) {
@@ -115,7 +118,19 @@ function indexedPassage(name, onChange, root, url, useRanges) {
       offset=block.offset;
     }
     if (!source) { waitingFor=1; return; }
-    if (source===bytes && loaded<ends[point+1]) { waitingFor=ends[point+1]; return; }
+    if (source===bytes && loaded<ends[point+1]) {
+      // The network can trail a cold swipe by a few frames. Show the closest
+      // complete frame now and request the exact pose as more bytes arrive.
+      let low=0, high=point;
+      while (low<high) {
+        const mid=Math.floor((low+high)/2);
+        if (ends[mid+1]<=loaded) low=mid+1;
+        else high=mid;
+      }
+      waitingFor=ends[low+1];
+      point=low-1;
+      if (point<0) return;
+    }
     if (flushing || expected!==-1 || state.shown===point || state.failed) return;
     const key = point-point%group;
     const start = key;

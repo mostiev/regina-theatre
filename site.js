@@ -826,7 +826,9 @@ function paint(now) {
     if (view!==previousPassageView) passageDirection=Math.sign(view-previousPassageView);
     previousPassageView=view;
     if (portrait && !navigator.connection?.saveData) {
-      const approaching=passageDirection>0 ? fraction>.15 : fraction<.85;
+      // Give the entrance film a head start on the first immediate swipe.
+      const forwardThreshold=from===0 ? .50 : .15;
+      const approaching=passageDirection>0 ? fraction>forwardThreshold : fraction<.85;
       if (approaching) preparePassage(from+passageDirection);
     } else {
       if (fraction>.65) preparePassage(from+1);
