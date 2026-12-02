@@ -50,7 +50,13 @@ function indexedPassage(name, onChange, root, url, useRanges) {
       if (!r.ok) throw Error(r.status);
       return r.json();
     }).catch(e => { passageIndexes.delete(root); throw e; }));
-    const index = (await passageIndexes.get(root))[name];
+    // Start the film and its frame index together. The first frames can be
+    // displayed while the rest of the same response is still arriving.
+    const [manifest,response] = await Promise.all([
+      passageIndexes.get(root),
+      useRanges ? null : fetch(url,{signal:controller.signal})
+    ]);
+    const index = manifest[name];
     canvas.width = index.width || 1364;
     canvas.height = index.height || 768;
     if (controller.signal.aborted) return;
@@ -60,7 +66,6 @@ function indexedPassage(name, onChange, root, url, useRanges) {
     ends = [index.offset];
     for (const size of index.sizes) ends.push(ends.at(-1)+size);
     if (useRanges) { loadBlock(0); return; }
-    const response = await fetch(url,{signal:controller.signal});
     if (!response.ok) throw Error(response.status);
     bytes = new Uint8Array(ends.at(-1));
     const reader = response.body.getReader();

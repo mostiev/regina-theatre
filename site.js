@@ -226,6 +226,8 @@ function measure() {
 
 // The browser can fetch byte ranges and seek to nearby keyframes in either direction.
 const passages = new Map();
+let previousPassageView = 0;
+let passageDirection = 1;
 function disposePassage(index,passage) {
   passages.delete(index);
   if (passage.indexed) passage.indexed.dispose();
@@ -249,8 +251,8 @@ function preparePassage(index) {
   if (portrait || garden) materialEffect.prepare(portrait ? portraitMaterials(name) : 'wide');
   passages.set(index,passage);
   if (window.VideoDecoder) {
-    // Stream the newer portrait takes on approach so each group can decode as it arrives.
-    const useRanges=portrait && !stream;
+    // Stream once on ordinary connections. Data Saver can fetch just the blocks it visits.
+    const useRanges=portrait && !stream && Boolean(navigator.connection?.saveData);
     passage.indexed=indexedPassage(name,schedule,root,url,useRanges);
   } else nativePassage(passage);
   return passage;
@@ -821,9 +823,15 @@ function paint(now) {
   }
   if (!reduced.matches) {
     preparePassage(from);
-    const approachingStream=portrait && portraitStreams[moves[from+1]] && (from>0 || fraction>.15);
-    if (fraction>.65 || (approachingStream && !navigator.connection?.saveData)) preparePassage(from+1);
-    if (fraction<.35 && from>0) preparePassage(from-1);
+    if (view!==previousPassageView) passageDirection=Math.sign(view-previousPassageView);
+    previousPassageView=view;
+    if (portrait && !navigator.connection?.saveData) {
+      const approaching=passageDirection>0 ? fraction>.15 : fraction<.85;
+      if (approaching) preparePassage(from+passageDirection);
+    } else {
+      if (fraction>.65) preparePassage(from+1);
+      if (fraction<.35) preparePassage(from-1);
+    }
   }
   paintLabels(view,fraction);
 }
