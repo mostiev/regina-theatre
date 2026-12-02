@@ -12,10 +12,13 @@ const stops = [
   ['garden', 'Зимний сад', '.finale']
 ];
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
-const portraitPassageFolders = {
-  'foyer-to-workshop': 'portrait-arch/stream',
-  'workshop-to-garden': 'portrait-garden'
+const portraitStreams = {
+  'mirror-to-sky': 'portrait-stage-door',
+  'foyer-to-workshop': 'portrait-arch'
 };
+function portraitMaterials(name) {
+  return portraitStreams[name] ? portraitStreams[name]+'/materials' : 'portrait-materials/'+name;
+}
 const portraitHall = world.querySelector('.portrait-hall');
 const portraitGarden = world.querySelector('.portrait-garden');
 const portraitWorkshop = world.querySelector('.portrait-workshop');
@@ -236,16 +239,17 @@ function preparePassage(index) {
   const portrait=portraitLayout.matches;
   const name=moves[index];
   const garden=name==='workshop-to-garden';
-  const folder=portrait ? (portraitPassageFolders[name] || 'scroll-cuts/tall') : 'travel-hd';
+  const stream=portrait && portraitStreams[name];
+  const portraitFolder=stream ? stream+'/stream' : garden ? 'portrait-garden' : 'scroll-cuts/tall';
+  const folder=portrait ? portraitFolder : 'travel-hd';
   const root='assets/theatre/'+folder;
   const url=root+'/'+name+(portrait ? '.mp4' : '/passage.mp4');
   const passage={url,lastFrame:portrait ? 212 : 141,fps:portrait ? 60 : 24};
-  if (portrait || garden) materialEffect.prepare(portrait ? name : 'wide');
+  if (portrait || garden) materialEffect.prepare(portrait ? portraitMaterials(name) : 'wide');
   passages.set(index,passage);
   if (window.VideoDecoder) {
-    // The foyer take loads in one stream while the camera approaches from rehearsal.
-    // Its short groups can be decoded as soon as their bytes arrive.
-    const useRanges=portrait && name!=='foyer-to-workshop';
+    // Stream the newer portrait takes on approach so each group can decode as it arrives.
+    const useRanges=portrait && !stream;
     passage.indexed=indexedPassage(name,schedule,root,url,useRanges);
   } else nativePassage(passage);
   return passage;
@@ -298,7 +302,8 @@ function showPassage(source,index,point,lastFrame,t,accuracy) {
   const progress=point/lastFrame;
   if (portrait || moves[index]==='workshop-to-garden') {
     brushes.forEach(({canvas})=>{canvas.parentElement.hidden=true;});
-    materialEffect.show(source,point,portrait ? moves[index] : 'wide');
+    const name=moves[index];
+    materialEffect.show(source,point,portrait ? portraitMaterials(name) : 'wide',portrait && name==='mirror-to-sky');
     return;
   }
   materialEffect.hide();
@@ -482,7 +487,7 @@ function preloadFoyerPassage() {
   preload.rel = 'preload';
   preload.as = window.VideoDecoder ? 'fetch' : 'video';
   if (window.VideoDecoder) preload.crossOrigin = 'anonymous';
-  preload.href = 'assets/theatre/'+portraitPassageFolders['foyer-to-workshop']+'/foyer-to-workshop.mp4';
+  preload.href = 'assets/theatre/'+portraitStreams['foyer-to-workshop']+'/stream/foyer-to-workshop.mp4';
   document.head.append(preload);
 }
 if (location.hash==='#events' || location.hash==='#shop') preloadFoyerPassage();
@@ -814,7 +819,8 @@ function paint(now) {
   }
   if (!reduced.matches) {
     preparePassage(from);
-    if (fraction>.65 || (portrait && from===4 && !navigator.connection?.saveData)) preparePassage(from+1);
+    const approachingStream=portrait && portraitStreams[moves[from+1]] && (from>0 || fraction>.15);
+    if (fraction>.65 || (approachingStream && !navigator.connection?.saveData)) preparePassage(from+1);
     if (fraction<.35 && from>0) preparePassage(from-1);
   }
   paintLabels(view,fraction);

@@ -8,9 +8,8 @@ function paintedMaterials(parent, visible) {
     if (atlases.has(key)) return atlases.get(key);
     const image=new Image();
     image.onload=()=>{if (atlas===image) refresh();};
-    const folder = name === 'foyer-to-workshop' ? 'portrait-arch/materials' : 'portrait-materials/'+name;
     image.src = name === 'wide' ? 'assets/theatre/workshop-gesture/materials.png' :
-      'assets/theatre/'+folder+'/'+part+'.webp';
+      'assets/theatre/'+name+'/'+part+'.webp';
     atlases.set(key,image);
     if (atlases.size>3) {
       const oldest=[...atlases].find(([other,value])=>other!==key && value!==atlas);
@@ -22,6 +21,7 @@ function paintedMaterials(parent, visible) {
   canvas.className = 'workshop-material';
   canvas.hidden = true;
   parent.append(canvas);
+  let useDisplacement = false;
   let source, point, frame = 0, draw, upload, fallback, glow;
 
 
@@ -43,6 +43,7 @@ function paintedMaterials(parent, visible) {
       varying vec2 uv;
       uniform sampler2D painting, matte;
       uniform float phase;
+      uniform bool displacementMap;
       void main(){
         vec4 material=texture2D(matte,uv);
         float weight=material.a*material.r;
@@ -50,6 +51,9 @@ function paintedMaterials(parent, visible) {
         if(material.a<.004) discard;
         float sway=sin(phase+.32*sin(uv.y*4.0)+.25*sin(uv.x*12.));
         vec2 shift=mix(vec2(4.1/1920.,.4/1080.),vec2(.0042,.00075),material.b)*weight*sway;
+        // In the sky set the green and blue channels describe the direction
+        // and amplitude at each point of the clouds and suspended crescent.
+        if(displacementMap) shift=(material.gb*2.-1.)*vec2(.028,.006)*weight*sin(phase);
         vec3 rgb=texture2D(painting,uv-shift).rgb;
         rgb+=vec3(.092,.064,.026)*lamp*(.48+.38*sin(phase*2.)+.14*sin(phase*5.));
         gl_FragColor=vec4(rgb,smoothstep(.004,.08,material.a));
@@ -75,7 +79,9 @@ function paintedMaterials(parent, visible) {
 
     const ctx=tile.getContext('2d');
     const phase=gl.getUniformLocation(program,'phase');
+    const displacementMap=gl.getUniformLocation(program,'displacementMap');
     upload=()=>{
+      gl.uniform1i(displacementMap,Number(useDisplacement));
       if (tile.width!==cellWidth || tile.height!==cellHeight) {tile.width=cellWidth;tile.height=cellHeight;}
       ctx.globalCompositeOperation='copy';
       ctx.drawImage(atlas,(point%columns)*cellWidth,Math.floor(point/columns)*cellHeight,
@@ -164,7 +170,8 @@ function paintedMaterials(parent, visible) {
   });
   return {
     prepare,
-    show(image,index,name){
+    show(image,index,name,displacement=false){
+      useDisplacement=displacement;
       const wide=name==='wide';
       const part=wide ? 0 : Math.floor(index/72);
       const next=prepare(name,part);
