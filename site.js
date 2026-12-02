@@ -966,19 +966,19 @@ function paintLabels(view,fraction) {
 let lastManualTick;
 addEventListener('scroll',()=>{
   lastScrollTime = performance.now();
-  const tick = document.timeline.currentTime;
-  const room = Math.floor(camera);
-  const y = scrollY;
-  const insideTake = materialEffect.opaque && film.style.opacity==='1' &&
-    y>positions[room] && y<positions[room+1];
-  if (portraitLayout.matches || flight || reduced.matches || startingAtEntrance ||
-      document.hidden || !insideTake || tick==null || tick===lastManualTick) {
-    schedule();
-    return;
+  if (!portraitLayout.matches && !flight && !reduced.matches && !startingAtEntrance &&
+      !document.hidden && materialEffect.opaque && film.style.opacity==='1') {
+    const tick = document.timeline?.currentTime;
+    const room = Math.floor(camera);
+    const y = scrollY;
+    if (tick!=null && tick!==lastManualTick && y>positions[room] && y<positions[room+1]) {
+      lastManualTick = tick;
+      if (frame) cancelAnimationFrame(frame);
+      paint(lastScrollTime);
+      return;
+    }
   }
-  lastManualTick = tick;
-  if (frame) cancelAnimationFrame(frame);
-  paint(lastScrollTime);
+  schedule();
 },{passive:true});
 portraitLayout.addEventListener('change',() => {
   recentFields.clear();
