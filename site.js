@@ -473,8 +473,22 @@ afishaFilm.muted = afishaFilm.defaultMuted = afishaFilm.playsInline = true;
 afishaFilm.preload = 'auto';
 afishaFilm.setAttribute('aria-hidden','true');
 shade.before(afishaFilm);
+// Navigation to the foyer gives us the whole journey to fetch its next shot.
+function preloadFoyerPassage() {
+  if (!portraitLayout.matches || reduced.matches || navigator.connection?.saveData ||
+      document.getElementById('foyer-passage-preload')) return;
+  const preload = document.createElement('link');
+  preload.id = 'foyer-passage-preload';
+  preload.rel = 'preload';
+  preload.as = window.VideoDecoder ? 'fetch' : 'video';
+  if (window.VideoDecoder) preload.crossOrigin = 'anonymous';
+  preload.href = 'assets/theatre/'+portraitPassageFolders['foyer-to-workshop']+'/foyer-to-workshop.mp4';
+  document.head.append(preload);
+}
+if (location.hash==='#events' || location.hash==='#shop') preloadFoyerPassage();
 function prepareAfisha() {
-  if (portraitLayout.matches || reduced.matches || navigator.connection?.saveData) return;
+  if (portraitLayout.matches) { preloadFoyerPassage(); return; }
+  if (reduced.matches || navigator.connection?.saveData) return;
   if (!afishaFilm.hasAttribute('src')) afishaFilm.src = 'assets/theatre/travel-hd/afisha.mp4';
 }
 function leaveAfisha() {
@@ -534,6 +548,7 @@ document.addEventListener('click', event => {
   const fromEntranceToAfisha = link.hash==='#events' && start<.001 && camera<.001;
   flight = {start, end, cameraStart:camera ?? start, elapsed:0,
     duration:fromEntranceToAfisha ? afishaDuration : Math.min(8200,Math.max(450,Math.abs(end-start)*1450)), destination, hash:link.hash};
+  if (link.hash==='#events' || link.hash==='#shop') preloadFoyerPassage();
   if (fromEntranceToAfisha && !portraitLayout.matches && !navigator.connection?.saveData) {
     prepareAfisha();
     if (!afishaFilm.error) {
@@ -799,7 +814,7 @@ function paint(now) {
   }
   if (!reduced.matches) {
     preparePassage(from);
-    if (fraction>.65) preparePassage(from+1);
+    if (fraction>.65 || (portrait && from===4 && !navigator.connection?.saveData)) preparePassage(from+1);
     if (fraction<.35 && from>0) preparePassage(from-1);
   }
   paintLabels(view,fraction);
