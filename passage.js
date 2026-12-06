@@ -214,7 +214,9 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
     // Start the film and its frame index together. The first frames can be
     // displayed while the rest of the same response is still arriving.
     const movieURL=tailFirst ? root+'/'+name+'/return.avc' : url;
-    const film = useRanges || savedFilm ? null : entrance?.response ?? fetch(movieURL,{signal:controller.signal,priority:tailFirst?'high':'auto'}).catch(()=>null);
+    const wideFilm = root==='assets/theatre/travel-hd' && !navigator.connection?.saveData;
+    const requestFilm = wideFilm && !tailFirst ? fetchDesktopFilm : fetch;
+    const film = useRanges || savedFilm ? null : entrance?.response ?? requestFilm(movieURL,{signal:controller.signal,priority:tailFirst?'high':'auto'}).catch(()=>null);
     const [manifest,download] = await Promise.all([passageIndexes.get(root),film]);
     const index = manifest[name];
     if (controller.signal.aborted) return;
@@ -258,6 +260,9 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
       if (waitingFor && loaded>=waitingFor) { waitingFor=0; onChange(); }
     }
     if (loaded!==bytes.length) throw Error('Incomplete passage');
+    if (wideFilm && !controller.signal.aborted && !response.headers.get('X-Theatre-Local')) {
+      saveDesktopFilm(url,bytes).catch(() => {});
+    }
     // The entrance may still be on frame zero when its last packet arrives.
     if(entrance && group===4 && !controller.signal.aborted)onChange();
   }
@@ -329,6 +334,6 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
     blocks.clear();
     bytes = null;
   };
-  load().catch(failed);
+  state.ready = load().catch(failed);
   return state;
 }

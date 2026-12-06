@@ -1,6 +1,7 @@
 const world = document.querySelector('.film-world');
 const journey = document.querySelector('.journey');
 const stage = journey.querySelector('.stage');
+const backstage = document.getElementById('backstage');
 const titles = [...stage.querySelectorAll('.title')];
 const locationLabel = stage.querySelector('.location');
 const portraitLayout = matchMedia('(max-width:650px) and (orientation:portrait)');
@@ -181,7 +182,7 @@ let paintingHeightRatio;
 let wideTicketBounds;
 const clamp = n => Math.max(0, Math.min(1,n));
 const smooth = n => n*n*(3-2*n);
-let positions = [], introEnd, camera, previousTime = 0, frame = 0, activeTitle = -1;
+let positions = [], mirrorExit, introEnd, camera, previousTime = 0, frame = 0, activeTitle = -1;
 function schedule() {
   if (!frame) frame = requestAnimationFrame(paint);
 }
@@ -189,7 +190,8 @@ function measure() {
   const stageHeight = stage.clientHeight;
   introEnd = Math.max(1, journey.offsetHeight-stageHeight);
   const bottom = document.documentElement.scrollHeight-innerHeight;
-  positions = [0, introEnd*.5, introEnd];
+  positions = [0, backstage.offsetTop, introEnd];
+  mirrorExit = positions[1]+backstage.offsetHeight;
   for (const stop of stops.slice(3)) {
     const y = document.querySelector(stop[2]).offsetTop-stageHeight*.25;
     positions.push(Math.max(positions.at(-1)+1, Math.min(bottom,y)));
@@ -236,15 +238,19 @@ const passages = new Map();
 // On a reversal reuse the compressed originals. Decoded surfaces are still
 // released on exit. Four entries cover the return across the middle rooms.
 const recentPassages = new Map();
+// Keep the seven compressed desktop originals for the return trip. Decoded
+// frames and GPU surfaces still belong only to the shots around the camera.
+const desktopFilms = new Map();
+const preparation = document.querySelector('.route-preparation');
 // The next film can take a whole refresh to register in Safari. Once the
 // opening film has finished arriving, use the reader's pause at the entrance.
 let mirrorWarmupPending=false;
 function warmMirrorExit(opening) {
-  if(mirrorWarmupPending || passages.has(1) || opening.shown!==0 || opening.bufferedFraction<1)return;
+  if(preparation.open || mirrorWarmupPending || passages.has(1) || opening.shown!==0 || opening.bufferedFraction<1)return;
   mirrorWarmupPending=true;
   const start=()=>{
     mirrorWarmupPending=false;
-    if(camera===0 && scrollY===0 && !flight && !portraitLayout.matches && !reduced.matches &&
+    if(!preparation.open && camera===0 && scrollY===0 && !flight && !portraitLayout.matches && !reduced.matches &&
         !document.hidden && !navigator.connection?.saveData && passages.get(0)?.indexed===opening){
       preparePassage(1);
       loadPainting(scenes[1],'low');
@@ -298,8 +304,9 @@ function preparePassage(index) {
     };
     const saved=recentPassages.get(url);
     recentPassages.delete(url);
-    const tailFirst=!saved?.film && garden && !portrait && camera-index>=.7;
-    passage.indexed=indexedPassage(name,schedule,root,url,useRanges,capture,tailFirst,saved?.film);
+    const filmBytes=desktopFilms.get(url) || saved?.film;
+    const tailFirst=!filmBytes && garden && !portrait && camera-index>=.7;
+    passage.indexed=indexedPassage(name,schedule,root,url,useRanges,capture,tailFirst,filmBytes);
     passage.map=prepareCameraMap(name,portrait,schedule,saved?.field);
   } else nativePassage(passage);
   return passage;
@@ -591,7 +598,7 @@ function prepareAfisha(metadataOnly=false) {
 // A visitor who stays in the hall gives Safari time to read the navigation
 // film's header before the button is pressed. Manual scrolling owns the network first.
 setTimeout(()=>{
-  if (!document.hidden && !portraitLayout.matches && !flight && camera===0 && passages.get(0)?.indexed?.shown===0) {
+  if (!preparation.open && !document.hidden && !portraitLayout.matches && !flight && camera===0 && passages.get(0)?.indexed?.shown===0) {
     prepareAfisha(true);
   }
 },1200);
@@ -775,7 +782,7 @@ function queueRoomTrim(room,delay) {
   clearTimeout(mediaTrim);
   mediaTrim=setTimeout(()=>{
     function release() {
-      if(lastMediaRoom!==room || portraitLayout.matches || document.hidden)return;
+      if(lastMediaRoom!==room || portraitLayout.matches || document.hidden || preparation.open)return;
       // Removing a responsive image can synchronously invalidate WebKit's
       // backing store just like draining a player. Defer both during a gesture.
       const remaining=220-(performance.now()-lastScrollTime);
@@ -851,7 +858,11 @@ function paint(now) {
   }
   if (!flight) labelScroll = startingAtEntrance ? 0 : scrollY;
   const raw = Math.min(stops.length-1,routePosition(labelScroll));
-  const view = flight ? camera : reduced.matches ? Math.round(raw) : raw;
+  // Use actual document scroll for reading, with the camera in the dressing
+  // room until the letter passes. Button flights retain their continuous path.
+  const inLetter = !reduced.matches && raw>=1 && raw<2;
+  const manualView = inLetter ? 1+clamp((labelScroll-mirrorExit)/Math.max(1,positions[2]-mirrorExit)) : raw;
+  const view = flight ? camera : reduced.matches ? Math.round(raw) : manualView;
   const moving = Boolean(flight) || camera!==view;
   camera = view;
   previousTime=now;
@@ -938,7 +949,7 @@ function paint(now) {
     updateAmbient(scene,active,ambientFile(scene));
   });
   for (const [index,passage] of passages) {
-    if (Math.abs(index-from)>1 || reduced.matches) {
+    if ((!preparation.open && Math.abs(index-from)>1) || reduced.matches) {
       disposePassage(index,passage,!reduced.matches);
     }
   }
@@ -956,7 +967,7 @@ function paint(now) {
     }
     if (view!==previousPassageView) passageDirection=Math.sign(view-previousPassageView);
     previousPassageView=view;
-    if (!navigator.connection?.saveData) {
+    if (!preparation.open && !navigator.connection?.saveData) {
       // Give the entrance film a head start on the first immediate swipe.
       const entranceNeedsBandwidth=portrait && from===0 && (currentPassage.indexed?.bufferedFraction ?? 1)<.70;
       const forwardThreshold=from===0 ? (entranceNeedsBandwidth ? .80 : .50) : .15;
@@ -964,7 +975,7 @@ function paint(now) {
       if (approaching && (!currentPassage.indexed?.receivingReturn || fraction<.25)) {
         preparePassage(from+passageDirection);
       }
-    } else {
+    } else if (!preparation.open) {
       if (fraction>.65) preparePassage(from+1);
       if (fraction<.35) preparePassage(from-1);
     }
@@ -1006,6 +1017,8 @@ addEventListener('scroll',()=>{
   schedule();
 },{passive:true});
 portraitLayout.addEventListener('change',() => {
+  if(preparation.open) preparation.close();
+  desktopFilms.clear();
   recentPassages.clear();
   entranceDownload?.controller.abort();
   entranceDownload=undefined;
@@ -1054,12 +1067,62 @@ document.addEventListener('visibilitychange',() => {
   }
 });
 reduced.addEventListener('change',() => {
+  if(preparation.open) preparation.close();
+  desktopFilms.clear();
   recentPassages.clear();
   measure();
 });
+// A cold desktop pass consumes about 37 MiB of original camera footage.
+// Prepare it while the entrance is visible, before a gesture can outrun it.
+async function prepareDesktopRoute() {
+  if (!window.VideoDecoder || !preparation.showModal || portraitLayout.matches || reduced.matches ||
+      navigator.connection?.saveData || location.hash || scrollY || document.hidden) return;
+  const meter = preparation.querySelector('progress');
+  let next = 0, lastProgress = 0, lastByteAt = performance.now();
+  preparation.showModal();
+  const monitor = setInterval(() => {
+    let progress = 0;
+    for (const passage of passages.values()) progress += passage.indexed?.bufferedFraction || 0;
+    if (progress > lastProgress) {
+      meter.value = lastProgress = progress;
+      lastByteAt = performance.now();
+    } else if (performance.now()-lastByteAt > 15000 && preparation.open) {
+      preparation.close();
+    }
+  }, 200);
+  const close = () => { if (preparation.open) preparation.close(); };
+  preparation.addEventListener('close', () => {
+    clearInterval(monitor);
+    window.removeEventListener('pagehide',close);
+    window.removeEventListener('hashchange',close);
+    queueRoomTrim(0,500);
+    measure();
+  }, {once:true});
+  window.addEventListener('pagehide',close);
+  window.addEventListener('hashchange',close);
+  async function loadShots() {
+    while (preparation.open && next < moves.length) {
+      const index = next++;
+      const shot = preparePassage(index);
+      const decoder = shot.indexed;
+      if (!decoder) { close(); return; }
+      await decoder.ready;
+      if (!preparation.open) return;
+      const bytes = decoder.completeFilm();
+      if (!bytes) { close(); return; }
+      desktopFilms.set(shot.url,bytes);
+      // Start the responsive arrival art before the dissolve needs it.
+      loadPainting(scenes[index+1],'low');
+    }
+  }
+  try {
+    await Promise.all([loadShots(),loadShots(),loadShots()]);
+  } finally { close(); }
+}
 new ResizeObserver(measure).observe(document.querySelector('main'));
 document.fonts.ready.then(measure);
 measure();
+prepareDesktopRoute().catch(() => { if (preparation.open) preparation.close(); });
 
 const reelPlayer = document.querySelector('.reel-player');
 const reelVideo = reelPlayer.querySelector('video');
