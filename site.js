@@ -7,8 +7,8 @@ const locationLabel = stage.querySelector('.location');
 const portraitLayout = matchMedia('(max-width:650px) and (orientation:portrait)');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const stops = [
-  ['auditorium', 'Зрительный зал'], ['mirror', 'Гримёрная'], ['sky', 'Сцена'],
-  ['archive', 'Костюмерная', '#about'], ['rehearsal', 'Репетиционная', '#programs'],
+  ['auditorium', 'Зрительный зал'], ['mirror', 'Гримёрная'], ['sky', 'Сцена', '#about'],
+  ['archive', 'Костюмерная', '#costume-room'], ['rehearsal', 'Репетиционная', '#programs'],
   ['foyer', 'Фойе', '#events'], ['workshop', 'Бутафорская', '#shop'],
   ['garden', 'Зимний сад', '.finale']
 ];
@@ -182,7 +182,7 @@ let paintingHeightRatio;
 let wideTicketBounds;
 const clamp = n => Math.max(0, Math.min(1,n));
 const smooth = n => n*n*(3-2*n);
-let positions = [], mirrorExit, introEnd, camera, previousTime = 0, frame = 0, activeTitle = -1;
+let positions = [], mirrorExit, stageExit, introEnd, camera, previousTime = 0, frame = 0, activeTitle = -1;
 function schedule() {
   if (!frame) frame = requestAnimationFrame(paint);
 }
@@ -190,7 +190,9 @@ function measure() {
   const stageHeight = stage.clientHeight;
   introEnd = Math.max(1, journey.offsetHeight-stageHeight);
   const bottom = document.documentElement.scrollHeight-innerHeight;
-  positions = [0, backstage.offsetTop, introEnd];
+  const biography = document.getElementById('about');
+  positions = [0, backstage.offsetTop, biography.offsetTop];
+  stageExit = positions[2]+biography.offsetHeight;
   mirrorExit = positions[1]+backstage.offsetHeight;
   for (const stop of stops.slice(3)) {
     const y = document.querySelector(stop[2]).offsetTop-stageHeight*.25;
@@ -860,9 +862,13 @@ function paint(now) {
   const raw = Math.min(stops.length-1,routePosition(labelScroll));
   // Use actual document scroll for reading, with the camera in the dressing
   // room until the letter passes. Button flights retain their continuous path.
-  const inLetter = !reduced.matches && raw>=1 && raw<2;
-  const manualView = inLetter ? 1+clamp((labelScroll-mirrorExit)/Math.max(1,positions[2]-mirrorExit)) : raw;
-  const view = flight ? camera : reduced.matches ? Math.round(raw) : manualView;
+  const readingRoom = Math.floor(raw);
+  let manualView = raw;
+  if (readingRoom===1 || readingRoom===2) {
+    const exit = readingRoom===1 ? mirrorExit : stageExit;
+    manualView = readingRoom+clamp((labelScroll-exit)/Math.max(1,positions[readingRoom+1]-exit));
+  }
+  const view = flight ? camera : reduced.matches ? Math.round(manualView) : manualView;
   const moving = Boolean(flight) || camera!==view;
   camera = view;
   previousTime=now;

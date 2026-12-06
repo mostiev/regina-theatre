@@ -51,7 +51,7 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
   entranceDownload = {url, controller, response, index};
 }
 </script>
-<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=desktop-reels-1"><script src="passage.js?v=desktop-reels-1" defer></script><script src="painted-motion.js?v=camera-path-1" defer></script><script src="camera-motion.js?v=route-2" defer></script><script src="material-tiles.js?v=1" defer></script><script src="gpu-camera.js?v=projected-cells-1" defer></script><script src="decoded-planes.js?v=camera-path-1" defer></script><script src="workshop-motion.js?v=projected-cells-1" defer></script><script src="site.js?v=desktop-reels-1" defer></script></head>
+<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=stage-letter-1"><script src="passage.js?v=desktop-reels-1" defer></script><script src="painted-motion.js?v=camera-path-1" defer></script><script src="camera-motion.js?v=route-2" defer></script><script src="material-tiles.js?v=1" defer></script><script src="gpu-camera.js?v=projected-cells-1" defer></script><script src="decoded-planes.js?v=camera-path-1" defer></script><script src="workshop-motion.js?v=projected-cells-1" defer></script><script src="site.js?v=stage-letter-1" defer></script></head>
 <body><div class="film-world" aria-hidden="true"><div class="scene first"><picture><source media="not ((max-width:650px) and (orientation:portrait))" srcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" sizes="max(100vw, 200vh)"><img alt="" decoding="async" fetchpriority="high" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></picture></div><div class="scene second"><img data-src="assets/theatre/retina/mirror.webp" alt=""></div><div class="scene third"><img data-src="assets/theatre/retina/sky.webp" alt=""></div>
 <div class="portrait-room portrait-hall"><div class="portrait-painting"></div></div>
 <div class="portrait-room portrait-mirror" hidden><div class="portrait-painting"></div></div>
@@ -66,7 +66,7 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
 <div class="titles">
 <div class="title current"><p class="caption">Регина Темир-Булат</p><h1>Возраст <span class="joy-line">в радость</span></h1><p class="tour-line">Гастроли продолжаются</p></div>
 <div class="title" aria-hidden="true"></div>
-<div class="title" aria-hidden="true"><h2>Выход<br><i>на сцену</i></h2></div></div>
+<div class="title" aria-hidden="true"></div></div>
 <div class="stage-foot"><a href="#about">К знакомству ↓</a><div class="progress" aria-hidden="true"><b></b></div><span class="location">Зрительный зал</span></div>
 </div>
 <article id="backstage" class="backstage-letter" aria-labelledby="backstage-title">
@@ -77,9 +77,8 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
   <p>Красота и смысл есть в каждом из нас. В любом возрасте можно сделать своё утро особенным, отдать тепло близкому — и наполниться самому. Нужно лишь уметь это разглядеть.</p>
   <p>Мои гастроли продолжаются. Занимайте своё место — в нашей программке много интересного!</p>
 </article>
-</section>
 <section id="about" class="paper block biography" aria-labelledby="about-title">
-  <h2 id="about-title">О Регине</h2>
+  <h2 id="about-title">Выход <i>на сцену</i></h2>
   <div class="biography-layout">
     <figure class="biography-portrait" data-slot="portrait">
       <img src="assets/theatre/regina-portrait.webp" width="960" height="1280" loading="eager" decoding="async" fetchpriority="low" alt="Регина Темир-Булат в кресле у камина">
@@ -101,7 +100,8 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
     <a href="assets/reels/6191.mp4" class="reel" aria-label="Смотреть видео Регины 5 из 5" aria-haspopup="dialog"><img src="assets/reels/6191.jpg" alt="" width="384" height="384" loading="lazy" decoding="async"></a>
   </div>
 </section>
-<div class="chapter-window" aria-hidden="true"></div>
+</section>
+<div id="costume-room" class="chapter-window" aria-hidden="true"></div>
 <section class="block dark" id="programs"><h2>Программы</h2><div class="menu-list"><a href="#club">Клуб <span>Подписка ↗</span></a><a href="#course">Курс <span>Поток ↗</span></a><a href="#shop">Мини-продукты <span>Гайды и практики ↗</span></a></div>
 <article id="club" class="feature"><p class="caption">Клуб Регины</p><h3>Встречаемся<br><i>в клубе</i></h3><p>Практики для тела, эфиры с Региной и закрытый чат.</p><div data-slot="club-media"></div><div data-slot="tariffs-and-enrolment"></div></article><div id="course"><h3>Курс</h3><div data-slot="course-details"></div></div></section>
 <section class="block paper"><h2>Форматы встреч</h2><div class="pair"><article><h3>Онлайн</h3><p>Эфиры и личные сессии</p></article><article><h3>Вживую</h3><p>Девичники, ретриты и день с Региной</p></article></div></section>

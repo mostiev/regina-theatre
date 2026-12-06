@@ -71,7 +71,7 @@ footer {color:var(--paper);background:linear-gradient(transparent,#101b1ce8);tex
 @media(prefers-reduced-motion:reduce){.ambient-film{display:none}}
 
 @media(prefers-reduced-motion:no-preference){
-  .journey + #about {margin-top:32svh}
+
   #events + #shop {margin-top:46svh}
 }
 
@@ -119,7 +119,7 @@ main {overflow-x:clip}
 }
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
   .journey {height:280svh}
-  .journey + #about {margin-top:90svh}
+
   #events + #shop {margin-top:150svh}
 }
 
@@ -197,7 +197,7 @@ main {overflow-x:clip}
   .portrait-rehearsal .portrait-painting {background-image:url("assets/theatre/rehearsal-portrait.webp")}
 }
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
-  #about + .chapter-window {height:170svh}
+  #costume-room {height:170svh}
   .portrait-rehearsal .portrait-painting::before,.portrait-rehearsal .portrait-painting::after {
     content:"";position:absolute;inset:0;background:inherit;
     transform-origin:13% 19%;
@@ -436,7 +436,7 @@ html:has(.reel-player[open]) {overflow:hidden}
 @media (prefers-reduced-motion:no-preference) {
   .journey {min-height:460svh}
   .chapter-window {min-height:150svh}
-  .journey + #about,#events + #shop {margin-top:150svh}
+  #events + #shop {margin-top:150svh}
 }
 
 /* Keep a little movement in the velvet even when it fills the whole opening. */
@@ -470,13 +470,14 @@ html:has(.route-preparation[open]) {overflow:hidden}
 .route-preparation button {background:transparent;border:0;color:inherit;text-decoration:underline;text-underline-offset:.23em;font:inherit;padding:.45rem .7rem;cursor:pointer}
 
 /* The letter scrolls with the document while the dressing room stays on stage. */
-.journey {position:relative;display:grid;grid-template:180svh auto 280svh / minmax(0,1fr);height:auto;min-height:0;align-items:start}
-.journey > .stage {grid-area:1 / 1 / 4 / 2}
-.stage:has(.title:nth-child(2).current) :is(.titles,.stage-foot) {visibility:hidden}
+.journey {position:relative;display:grid;grid-template:180svh auto 180svh auto 160svh / minmax(0,1fr);height:auto;min-height:0;align-items:start}
+.journey > .stage {grid-area:1 / 1 / -1 / 2}
+.stage:has(.title:not(:first-child).current) :is(.titles,.stage-foot) {visibility:hidden}
+.journey > .biography {grid-area:4 / 1;min-width:0}
 .backstage-letter {grid-area:2 / 1;position:relative;isolation:isolate;width:min(48rem,60%);padding:7svh 0 9svh var(--gutter);color:#fff9ed;text-shadow:0 1px 4px #17110e}
 .backstage-letter::before {content:"";position:absolute;inset:-5% -16% -3% -15%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse closest-side at 47% 49%,#101416ee 34%,#101416bc 69%,transparent 100%)}
 .backstage-letter h2 {font:normal clamp(3rem,6vw,6.4rem)/.99 Georgia,serif;letter-spacing:-.055em;margin:0 0 .4em}
 .backstage-letter p {max-width:54ch;font-size:clamp(1rem,1.3vw,1.22rem);line-height:1.52}
 .backstage-letter p + p {margin-top:.8em}
 @media(max-width:750px){.backstage-letter {width:min(93%,38rem);padding-left:var(--gutter);padding-block:12svh 8svh}.backstage-letter p {line-height:1.55}}
-@media(prefers-reduced-motion:reduce){.journey {grid-template-rows:100svh auto 100svh}}
+@media(prefers-reduced-motion:reduce){.journey {grid-template-rows:100svh auto 100svh auto 100svh}}
