@@ -486,6 +486,9 @@ html:has(.route-preparation[open]) {overflow:hidden}
 
 #programs {top:-.75rem}
 .lesson-buttons {display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
-.lesson-buttons button {min-height:44px;padding:.55rem .95rem;border:1px solid var(--gold);border-radius:2rem;background:#162023e0;color:var(--paper);font:1rem/1.3 Georgia,serif;cursor:pointer}
+.lesson-buttons button,.programme-placeholders button {min-height:44px;padding:.55rem .95rem;border:1px solid var(--gold);border-radius:2rem;background:#162023e0;color:var(--paper);font:1rem/1.3 Georgia,serif;cursor:pointer}
 .lesson-buttons button:is(:hover,:focus-visible) {background:var(--gold);color:var(--ink)}
 .lesson-status {min-height:1.5em;margin-top:.6rem;font-size:.95rem}
+
+.programme-placeholders {display:grid;gap:.5rem;width:min(100%,22rem);margin:.8rem 0 1.6rem}
+.programme-placeholders button:disabled {opacity:1;cursor:default}
