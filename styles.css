@@ -50,9 +50,8 @@ main,footer {position:relative}
 .block .feature {padding:0;background:transparent;border:0}
 .mount:has(>figcaption:only-child),.film-slot:has(>figcaption:only-child) {display:none}
 .menu-list a {border:0;padding:.6rem 0}
-.menu-list .practice-link {flex-direction:column;align-items:flex-start;gap:.3rem}
-.practice-link small {font:1.125rem/1.4 Arial,sans-serif}
-.practice-link,#club h3 {overflow-wrap:anywhere}
+.practice-invitation {display:grid;gap:.3rem;padding:.6rem 0;font:400 clamp(1.8rem,4vw,3.5rem) Georgia,serif;overflow-wrap:anywhere}
+.practice-invitation small {font:1.125rem/1.4 Arial,sans-serif}
 .chapter-window {height:clamp(12rem,48vh,34rem)}
 footer {color:var(--paper);background:linear-gradient(transparent,#101b1ce8);text-shadow:0 1px 4px #000}
 .travel-frame :is(canvas,video) {display:block;width:100%;height:100%;object-fit:cover;object-position:65% center}
