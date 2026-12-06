@@ -465,11 +465,12 @@ html:has(.reel-player[open]) {overflow:hidden}
 
 /* Keep the auditorium visible while its original camera shots arrive. */
 html:has(.route-preparation[open]) {overflow:hidden}
-.route-preparation {position:fixed;inset:auto 0 7vh;margin:0 auto;padding:1.1rem 1.6rem;border:1px solid #e4d4b24d;border-radius:.25rem;background:#142323f5;color:var(--paper);text-align:center}
-.route-preparation::backdrop {background:#10151022}
-.route-preparation p {font:1.3rem Georgia,serif}
-.route-preparation progress {display:block;width:100%;height:3px;margin:.8rem 0 .6rem;accent-color:var(--gold)}
-.route-preparation button {background:transparent;border:0;color:inherit;text-decoration:underline;text-underline-offset:.23em;font:inherit;padding:.45rem .7rem;cursor:pointer}
+.route-preparation {position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:2rem;border:0;background:radial-gradient(ellipse at center,#182325ed,#091111f7);color:var(--paper);text-align:center}
+.route-preparation[open] {display:grid;align-content:center;justify-items:center;gap:1.3rem}
+.route-preparation::backdrop {background:#10151066}
+.route-preparation p {margin:0;font:clamp(1.6rem,3.4vw,3.4rem)/1.1 Georgia,serif}
+.route-preparation progress {width:min(20rem,100%);height:4px;accent-color:var(--gold)}
+.route-preparation button {background:transparent;border:1px solid var(--gold);border-radius:2rem;color:inherit;font:inherit;padding:.65rem 1.2rem;cursor:pointer}
 
 /* The letter scrolls with the document while the dressing room stays on stage. */
 .journey {position:relative;display:grid;grid-template:180svh auto 180svh auto 160svh / minmax(0,1fr);height:auto;min-height:0;align-items:start}

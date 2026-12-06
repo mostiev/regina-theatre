@@ -1044,7 +1044,7 @@ portraitLayout.addEventListener('change',() => {
 addEventListener('resize',measure);
 let releaseTimer;
 function releaseHiddenPassages() {
-  if (!document.hidden) return;
+  if (!document.hidden || preparation.open) return;
   recentPassages.clear();
   materialEffect.release();
   passages.forEach((passage,index)=>disposePassage(index,passage));
@@ -1085,6 +1085,9 @@ async function prepareDesktopRoute() {
       navigator.connection?.saveData || location.hash || scrollY || document.hidden) return;
   const meter = preparation.querySelector('progress');
   let next = 0, lastProgress = 0, lastByteAt = performance.now();
+  const retry = preparation.querySelector('button');
+  retry.addEventListener('click', () => location.reload());
+  preparation.addEventListener('cancel', event => event.preventDefault());
   preparation.showModal();
   const monitor = setInterval(() => {
     let progress = 0;
@@ -1093,29 +1096,27 @@ async function prepareDesktopRoute() {
       meter.value = lastProgress = progress;
       lastByteAt = performance.now();
     } else if (performance.now()-lastByteAt > 15000 && preparation.open) {
-      preparation.close();
+      retry.hidden = false;
     }
   }, 200);
   const close = () => { if (preparation.open) preparation.close(); };
   preparation.addEventListener('close', () => {
     clearInterval(monitor);
     window.removeEventListener('pagehide',close);
-    window.removeEventListener('hashchange',close);
     queueRoomTrim(0,500);
     measure();
   }, {once:true});
   window.addEventListener('pagehide',close);
-  window.addEventListener('hashchange',close);
   async function loadShots() {
     while (preparation.open && next < moves.length) {
       const index = next++;
       const shot = preparePassage(index);
       const decoder = shot.indexed;
-      if (!decoder) { close(); return; }
+      if (!decoder) throw Error('Camera decoder unavailable');
       await decoder.ready;
       if (!preparation.open) return;
       const bytes = decoder.completeFilm();
-      if (!bytes) { close(); return; }
+      if (!bytes) throw Error('Camera footage unavailable');
       desktopFilms.set(shot.url,bytes);
       // Start the responsive arrival art before the dissolve needs it.
       loadPainting(scenes[index+1],'low');
@@ -1123,12 +1124,17 @@ async function prepareDesktopRoute() {
   }
   try {
     await Promise.all([loadShots(),loadShots(),loadShots()]);
-  } finally { close(); }
+    close();
+  } catch {
+    clearInterval(monitor);
+    preparation.querySelector('p').textContent = 'Не удалось загрузить пролёты';
+    retry.hidden = false;
+  }
 }
 new ResizeObserver(measure).observe(document.querySelector('main'));
 document.fonts.ready.then(measure);
 measure();
-prepareDesktopRoute().catch(() => { if (preparation.open) preparation.close(); });
+prepareDesktopRoute();
 
 const reelPlayer = document.querySelector('.reel-player');
 const reelVideo = reelPlayer.querySelector('video');
