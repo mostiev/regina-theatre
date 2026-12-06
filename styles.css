@@ -483,3 +483,8 @@ html:has(.route-preparation[open]) {overflow:hidden}
 .backstage-letter p + p {margin-top:.8em}
 @media(max-width:750px){.backstage-letter {width:min(93%,38rem);padding-left:var(--gutter);padding-block:12svh 8svh}.backstage-letter p {line-height:1.55}}
 @media(prefers-reduced-motion:reduce){.journey {grid-template-rows:100svh auto 100svh auto 100svh}}
+
+.lesson-buttons {display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
+.lesson-buttons button {min-height:44px;padding:.55rem .95rem;border:1px solid var(--gold);border-radius:2rem;background:#162023e0;color:var(--paper);font:1rem/1.3 Georgia,serif;cursor:pointer}
+.lesson-buttons button:is(:hover,:focus-visible) {background:var(--gold);color:var(--ink)}
+.lesson-status {min-height:1.5em;margin-top:.6rem;font-size:.95rem}

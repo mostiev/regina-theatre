@@ -1150,3 +1150,10 @@ reelPlayer.addEventListener('close',()=>{
   reelVideo.removeAttribute('src');
   reelVideo.load();
 });
+
+const lessonStatus = document.querySelector('.lesson-status');
+for (const button of document.querySelectorAll('.lesson-buttons button')) {
+  button.addEventListener('click', () => {
+    lessonStatus.textContent = button.textContent + ' пока недоступен.';
+  });
+}
