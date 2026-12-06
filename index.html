@@ -51,7 +51,7 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
   entranceDownload = {url, controller, response, index};
 }
 </script>
-<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=programme-heading-1"><script src="passage.js?v=desktop-reels-1" defer></script><script src="painted-motion.js?v=camera-path-1" defer></script><script src="camera-motion.js?v=route-2" defer></script><script src="material-tiles.js?v=1" defer></script><script src="gpu-camera.js?v=projected-cells-1" defer></script><script src="decoded-planes.js?v=camera-path-1" defer></script><script src="workshop-motion.js?v=projected-cells-1" defer></script><script src="site.js?v=lesson-buttons-1" defer></script></head>
+<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=programme-characters-1"><script src="passage.js?v=desktop-reels-1" defer></script><script src="painted-motion.js?v=camera-path-1" defer></script><script src="camera-motion.js?v=route-2" defer></script><script src="material-tiles.js?v=1" defer></script><script src="gpu-camera.js?v=projected-cells-1" defer></script><script src="decoded-planes.js?v=camera-path-1" defer></script><script src="workshop-motion.js?v=projected-cells-1" defer></script><script src="site.js?v=lesson-buttons-1" defer></script></head>
 <body><div class="film-world" aria-hidden="true"><div class="scene first"><picture><source media="not ((max-width:650px) and (orientation:portrait))" srcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" sizes="max(100vw, 200vh)"><img alt="" decoding="async" fetchpriority="high" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></picture></div><div class="scene second"><img data-src="assets/theatre/retina/mirror.webp" alt=""></div><div class="scene third"><img data-src="assets/theatre/retina/sky.webp" alt=""></div>
 <div class="portrait-room portrait-hall"><div class="portrait-painting"></div></div>
 <div class="portrait-room portrait-mirror" hidden><div class="portrait-painting"></div></div>
@@ -104,13 +104,14 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
 <div id="costume-room" class="chapter-window" aria-hidden="true"></div>
 <section class="block dark" id="programs">
   <h2>Программка</h2>
-  <div class="menu-list"><p class="practice-invitation">Нейрогимнастика<small>Попробуй прямо сейчас</small></p></div>
+  <div class="menu-list"><h3 class="practice-invitation">Нейрогимнастика</h3><p class="practice-prompt">Попробуй прямо сейчас</p></div>
   <div class="lesson-buttons" role="group" aria-label="Уроки нейрогимнастики">
     <button type="button">Урок 1</button>
     <button type="button">Урок 2</button>
     <button type="button">Урок 3</button>
   </div>
   <p class="lesson-status" role="status"></p>
+  <h3 class="practice-invitation">Интересные персонажи</h3>
 </section>
 <section class="block paper"><h2>Форматы встреч</h2><div class="pair"><article><h3>Онлайн</h3><p>Эфиры и личные сессии</p></article><article><h3>Вживую</h3><p>Девичники, ретриты и день с Региной</p></article></div></section>
 <div class="chapter-window" aria-hidden="true"></div>

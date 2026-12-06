@@ -50,8 +50,8 @@ main,footer {position:relative}
 .block .feature {padding:0;background:transparent;border:0}
 .mount:has(>figcaption:only-child),.film-slot:has(>figcaption:only-child) {display:none}
 .menu-list a {border:0;padding:.6rem 0}
-.practice-invitation {display:grid;gap:.3rem;padding:.6rem 0;font:400 clamp(1.8rem,4vw,3.5rem) Georgia,serif;overflow-wrap:anywhere}
-.practice-invitation small {font:1.125rem/1.4 Arial,sans-serif}
+#programs .practice-invitation {margin:0;padding:.6rem 0 0;font:400 clamp(1.8rem,4vw,3.5rem) Georgia,serif;overflow-wrap:anywhere}
+.practice-prompt {padding:.3rem 0 .6rem;font:1.125rem/1.4 Arial,sans-serif}
 .chapter-window {height:clamp(12rem,48vh,34rem)}
 footer {color:var(--paper);background:linear-gradient(transparent,#101b1ce8);text-shadow:0 1px 4px #000}
 .travel-frame :is(canvas,video) {display:block;width:100%;height:100%;object-fit:cover;object-position:65% center}
@@ -484,7 +484,7 @@ html:has(.route-preparation[open]) {overflow:hidden}
 @media(max-width:750px){.backstage-letter {width:min(93%,38rem);padding-left:var(--gutter);padding-block:12svh 8svh}.backstage-letter p {line-height:1.55}}
 @media(prefers-reduced-motion:reduce){.journey {grid-template-rows:100svh auto 100svh auto 100svh}}
 
-#programs > h2 {position:relative;top:-.75rem}
+#programs {top:-.75rem}
 .lesson-buttons {display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
 .lesson-buttons button {min-height:44px;padding:.55rem .95rem;border:1px solid var(--gold);border-radius:2rem;background:#162023e0;color:var(--paper);font:1rem/1.3 Georgia,serif;cursor:pointer}
 .lesson-buttons button:is(:hover,:focus-visible) {background:var(--gold);color:var(--ink)}
