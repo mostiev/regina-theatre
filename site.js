@@ -1138,13 +1138,13 @@ prepareDesktopRoute();
 
 const reelPlayer = document.querySelector('.reel-player');
 const reelVideo = reelPlayer.querySelector('video');
-document.querySelector('.reel-strip').addEventListener('click',event=>{
-  const link = event.target.closest('.reel');
+document.addEventListener('click',event=>{
+  const link = event.target.closest('.reel, .lesson-buttons a');
   if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   reelVideo.src = link.href;
   reelVideo.muted = false;
-  reelPlayer.setAttribute('aria-label',link.getAttribute('aria-label'));
+  reelPlayer.setAttribute('aria-label',link.getAttribute('aria-label') || link.textContent);
   reelPlayer.showModal();
   reelVideo.play().catch(()=>{}); // Native controls remain available if playback was interrupted.
 });
@@ -1156,10 +1156,3 @@ reelPlayer.addEventListener('close',()=>{
   reelVideo.removeAttribute('src');
   reelVideo.load();
 });
-
-const lessonStatus = document.querySelector('.lesson-status');
-for (const button of document.querySelectorAll('.lesson-buttons button')) {
-  button.addEventListener('click', () => {
-    lessonStatus.textContent = button.textContent + ' пока недоступен.';
-  });
-}
