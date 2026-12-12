@@ -534,3 +534,38 @@ details[open] .answer-action span:first-child,details:not([open]) .answer-action
   #faq::before {inset:0;background:#0d191dd9}
   .questions summary {flex-direction:column;align-items:flex-start;gap:.8rem}
 }
+
+.block.ovations {width:min(100%,43rem + 2 * var(--gutter));padding-block:4rem}
+.ovations::before {
+  inset:0 -10% 0 0;
+  background:linear-gradient(90deg,#0d191dec,#0d191dd9 79%,transparent);
+  mask-image:linear-gradient(transparent,#000 4rem,#000 calc(100% - 4rem),transparent)
+}
+.review-controls:not([hidden]) {display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:1.6rem 0;font-size:1.125rem}
+.review-controls button,.reviews summary {
+  display:grid;place-items:center;cursor:pointer;min-height:48px;padding:.6rem 1.1rem;
+  border:1px solid var(--gold);border-radius:2rem;background:var(--ink);color:#fff9e9;
+  font:600 1.125rem/1.25 Arial,sans-serif;text-shadow:none
+}
+.review-controls button:last-child,.reviews summary:hover,.review-controls button:hover {background:var(--gold);color:var(--ink)}
+.ovations :is(button,summary):focus-visible {outline:3px solid white;outline-offset:4px}
+.reviews figure {padding-top:1.3rem;border-top:1px solid #f5d79b99}
+.reviews figcaption {font:italic 1.45rem/1.25 Georgia,serif;color:var(--gold)}
+.reviews figcaption::before {content:"— "}
+.ovations h3 {margin:.5em 0;font-size:clamp(1.65rem,3vw,2.65rem);line-height:1.13;text-wrap:balance}
+.reviews blockquote {margin:0;font:clamp(1.125rem,1.5vw,1.35rem)/1.55 Arial,sans-serif}
+.reviews summary {width:fit-content;list-style:none;margin-top:1.1rem}
+.reviews summary::-webkit-details-marker {display:none}
+.reviews details[open] summary span:first-child,.reviews details:not([open]) summary span:last-child {display:none}
+.reviews p {margin-top:1rem}
+@media(max-width:650px) {
+  .block.ovations {padding-inline:5vw}
+  .ovations::before {inset:0;background:#0d191dc7}
+  .review-controls:not([hidden]) {display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin:1rem 0}
+  .review-controls span {grid-area:1/1/2/3}
+  .review-controls button {padding-inline:.4rem}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .reviews figure:not([hidden]) {animation:ovation-in .3s ease-out}
+  @keyframes ovation-in {from {opacity:0;transform:translateY(5px)}}
+}

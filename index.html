@@ -51,7 +51,7 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
   entranceDownload = {url, controller, response, index};
 }
 </script>
-<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=faq-home-1"><script src="passage.js?v=route-dec12" defer></script><script src="painted-motion.js?v=camera-path-1" defer></script><script src="camera-motion.js?v=route-2" defer></script><script src="material-tiles.js?v=1" defer></script><script src="gpu-camera.js?v=projected-cells-1" defer></script><script src="decoded-planes.js?v=camera-path-1" defer></script><script src="workshop-motion.js?v=portrait-flight-3" defer></script><script src="site.js?v=portrait-flight-3" defer></script></head>
+<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=reviews-1"><script src="passage.js?v=route-dec12" defer></script><script src="painted-motion.js?v=camera-path-1" defer></script><script src="camera-motion.js?v=route-2" defer></script><script src="material-tiles.js?v=1" defer></script><script src="gpu-camera.js?v=projected-cells-1" defer></script><script src="decoded-planes.js?v=camera-path-1" defer></script><script src="workshop-motion.js?v=portrait-flight-3" defer></script><script src="site.js?v=portrait-flight-3" defer></script></head>
 <body><div class="film-world" aria-hidden="true"><div class="scene first"><picture><source media="not ((max-width:650px) and (orientation:portrait))" srcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" sizes="max(100vw, 200vh)"><img alt="" decoding="async" fetchpriority="high" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></picture></div><div class="scene second"><img data-src="assets/theatre/retina/mirror.webp" alt=""></div><div class="scene third"><img data-src="assets/theatre/retina/sky.webp" alt=""></div>
 <div class="portrait-room portrait-hall"><div class="portrait-painting"></div></div>
 <div class="portrait-room portrait-mirror" hidden><div class="portrait-painting"></div></div>
@@ -131,7 +131,79 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
   <a class="meeting-booking" href="tel:+79104244382" aria-label="Записаться на беседу — позвонить Регине">Записаться</a>
 </section>
 <div class="chapter-window" aria-hidden="true"></div>
-<section class="block paper ruled" id="events"><h2>Овации</h2><div data-slot="event-list"></div><div data-slot="city-notifications"></div></section>
+<section class="block paper ruled ovations" id="events" aria-labelledby="ovation-title">
+  <h2 id="ovation-title">Овации</h2>
+  <div class="review-controls" hidden>
+    <button type="button" aria-label="Предыдущий отзыв">← Назад</button>
+    <span></span>
+    <button type="button" aria-label="Следующий отзыв">Дальше →</button>
+  </div>
+  <div class="reviews" aria-live="polite" aria-atomic="true">
+    <figure>
+      <figcaption>Ирина</figcaption>
+      <h3>«В её годы — ей 28 лет!»</h3>
+      <blockquote>Мой замечательный друг, Региночка, Решечка! Знаем мы друг друга уже ровно 40 лет. Мы работали в одном театре, играли на одной сцене.
+        <details>
+          <summary><span>Читать отзыв целиком</span><span>Свернуть отзыв</span></summary>
+          <p>Есть выражение: «Талантливый человек талантлив во всем». О моей Решечке точнее не скажешь! Она прелестная актриса, у неё золотые руки (какие чудесные картины она вышивает и пишет!). Мудрость её безгранична, как и любовь ко всем, кто её окружает. Она — Центр притяжения, рядом с ней светло, тепло и счастливо.</p>
+          <p>Когда сложно найти выход, обратитесь к ней — она успокоит и всё объяснит, нежно и мудро. Обратите внимание, именно поэтому Господь посылает ей такую молодость души и тела. В её годы — ей 28 лет!</p>
+        </details>
+      </blockquote>
+    </figure>
+    <figure>
+      <figcaption>Екатерина Сашальская</figcaption>
+      <h3>«С тобой любая рутина превращается в приключение»</h3>
+      <blockquote>Ты — человек, рядом с которым даже самый хмурый день становится светлее. С тобой я поняла, что настоящая поддержка — в простом: в том, как ты помнишь мелочи и пишешь без повода: «Если что, я рядом».
+        <details>
+          <summary><span>Читать отзыв целиком</span><span>Свернуть отзыв</span></summary>
+          <p>Ты всегда слышишь, не обесцениваешь, а просто обнимаешь словом. С тобой любая рутина, даже чашка чая на кухне, превращается в приключение, потому что ты умеешь замечать красоту и заражать этим настроением. Региша, ты умеешь делать жизнь лучше просто тем, что ты существуешь.</p>
+        </details>
+      </blockquote>
+    </figure>
+    <figure>
+      <figcaption>Тамара, психогенетик</figcaption>
+      <h3>«Серьёзная, лёгкая и разная»</h3>
+      <blockquote>Региша — человек серьёзный и в то же время лёгкий. Разная, любознательная и очень верный друг.</blockquote>
+    </figure>
+    <figure>
+      <figcaption>Подписчица</figcaption>
+      <h3>Маме 85 — и есть прогресс</h3>
+      <blockquote>Регина, благодарю вас за нейрогимнастику. Стали заниматься вместе с мамой, ей 85 лет. Потихонечку прогресс чувствуется. А самое главное — поднимается настроение. И у мамы, и у меня.</blockquote>
+    </figure>
+    <figure>
+      <figcaption>Подписчица</figcaption>
+      <h3>«В 82 года жизнь только начинается»</h3>
+      <blockquote>Регина, спасибо большое, что делитесь своим позитивом и настроением и не стесняетесь показывать, что в 82 года жизнь только начинается.</blockquote>
+    </figure>
+    <figure>
+      <figcaption>Подписчица</figcaption>
+      <h3>«Видя вас, стареть не страшно»</h3>
+      <blockquote>Регина, я вами восхищаюсь. Мне 35 лет, и я восхищаюсь вами в 82. Видя вас, стареть не страшно — и старости не боишься.</blockquote>
+    </figure>
+    <figure>
+      <figcaption>Коллега по сцене</figcaption>
+      <h3>«Каждый раз открываю для себя что-то ценное»</h3>
+      <blockquote>Регина, в беседе с Вами я очень много интересного и важного для себя открываю каждый раз. Я уже 40 лет на сцене, но с каждым разом после общения и беседы с Вами понимаю, что что-то ценное открывается ещё и ещё больше. Спасибо Вам огромное за Ваше время и за Ваш опыт.</blockquote>
+    </figure>
+  </div>
+</section>
+<script>
+(() => {
+  const controls = document.querySelector('.review-controls');
+  const reviews = document.querySelectorAll('.reviews figure');
+  const [prev, next] = controls.querySelectorAll('button');
+  let current = 0;
+  function show(index) {
+    current = (index + reviews.length) % reviews.length;
+    reviews.forEach((review, i) => { review.hidden = i !== current; });
+    controls.querySelector('span').textContent = 'Отзыв ' + (current + 1) + ' из ' + reviews.length;
+  }
+  prev.onclick = () => show(current - 1);
+  next.onclick = () => show(current + 1);
+  show(0);
+  controls.hidden = false;
+})();
+</script>
 <section class="block dark" id="shop"><h2>Мини-продукты</h2><div class="pair"><article><h3>Гайды и чек-листы</h3><div data-slot="guide-products"></div></article><article><h3>Видеопрактики</h3><div data-slot="video-products"></div></article></div></section>
 <div class="chapter-window" aria-hidden="true"></div>
 <section class="block paper"><h2>Отзывы и сообщество</h2><div data-slot="approved-reviews-and-photos"></div></section>
