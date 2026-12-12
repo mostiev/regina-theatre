@@ -603,3 +603,10 @@ html:has(.person[open]) {overflow:hidden}
 @media(prefers-reduced-motion:no-preference){
   .person[open] {animation:ovation-in .22s ease-out}
 }
+
+.brief-story {grid-template-rows:1fr 1fr}
+.brief-story h2 {align-self:end}
+.brief-story .person-film video {aspect-ratio:35/64}
+@media(max-width:760px),(max-height:550px) {
+  .brief-story h2 {align-self:center}
+}

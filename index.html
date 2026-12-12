@@ -51,7 +51,7 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
   entranceDownload = {url, controller, response, index};
 }
 </script>
-<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=people-1"><script src="passage.js?v=route-dec12" defer></script><script src="painted-motion.js?v=camera-path-1" defer></script><script src="camera-motion.js?v=route-2" defer></script><script src="material-tiles.js?v=1" defer></script><script src="gpu-camera.js?v=projected-cells-1" defer></script><script src="decoded-planes.js?v=camera-path-1" defer></script><script src="workshop-motion.js?v=portrait-flight-3" defer></script><script src="site.js?v=people-1" defer></script></head>
+<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=people-2"><script src="passage.js?v=route-dec12" defer></script><script src="painted-motion.js?v=camera-path-1" defer></script><script src="camera-motion.js?v=route-2" defer></script><script src="material-tiles.js?v=1" defer></script><script src="gpu-camera.js?v=projected-cells-1" defer></script><script src="decoded-planes.js?v=camera-path-1" defer></script><script src="workshop-motion.js?v=portrait-flight-3" defer></script><script src="site.js?v=people-1" defer></script></head>
 <body><div class="film-world" aria-hidden="true"><div class="scene first"><picture><source media="not ((max-width:650px) and (orientation:portrait))" srcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" sizes="max(100vw, 200vh)"><img alt="" decoding="async" fetchpriority="high" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></picture></div><div class="scene second"><img data-src="assets/theatre/retina/mirror.webp" alt=""></div><div class="scene third"><img data-src="assets/theatre/retina/sky.webp" alt=""></div>
 <div class="portrait-room portrait-hall"><div class="portrait-painting"></div></div>
 <div class="portrait-room portrait-mirror" hidden><div class="portrait-painting"></div></div>
@@ -115,7 +115,9 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
     <button type="button" class="person-open" aria-haspopup="dialog" aria-controls="natalia">
       <span>Наталья Челоянц</span><small>Видео и рассказ</small>
     </button>
-    <button type="button" disabled aria-label="Вторая персона"></button>
+    <button type="button" class="person-open" aria-haspopup="dialog" aria-controls="tamara">
+      <span>Тамара</span><small>Видео и рассказ</small>
+    </button>
     <button type="button" disabled aria-label="Третья персона"></button>
   </div>
   <h3 class="practice-invitation">Курс «Движение в радость»</h3>
@@ -279,6 +281,24 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
         <p>Для меня это способ глубже ощутить энергетику пространства и научиться слышать тишину внутри.</p>
         <p>Моя работа — помогать людям чувствовать энергию дня. При помощи астрологии можно понять, какие влияния сейчас сильнее, и подобрать деятельность, которая будет не просто «надо», а по-настоящему в ресурсе.</p>
         <p>Если вы хотите действовать в согласии с собой и миром — буду рада помочь.</p>
+      </div>
+    </div>
+  </div>
+</dialog>
+<dialog id="tamara" class="person" aria-labelledby="tamara-name">
+  <div class="person-sheet">
+    <form method="dialog">
+      <span>Интересные люди</span>
+      <button autofocus>Закрыть <span aria-hidden="true">×</span></button>
+    </form>
+    <div class="person-layout brief-story">
+      <h2 id="tamara-name">Тамара</h2>
+      <div class="person-film">
+        <video playsinline controls preload="none" width="700" height="1280" aria-label="Видео с Тамарой" data-src="assets/people/tamara.mp4" data-poster="assets/people/tamara.jpg"></video>
+        <button type="button">Смотреть видео</button>
+      </div>
+      <div class="person-story">
+        <p>Серьёзная, лёгкая, разная, но не опасная. Любознательная, со странно-непонятной профессией — психогенетик. Верный друг.</p>
       </div>
     </div>
   </div>
