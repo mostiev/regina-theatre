@@ -270,7 +270,7 @@ function createTheatreFilm() {
   }
   function beginFlight(next) {
     endFlight();
-    if (reduced.matches || next.hash!=='#events' || next.start>.015) return;
+    if (reduced.matches || next.hash!=='#meeting-formats' || next.start>.015) return;
     prepareFlight();
     active?.video.pause();
     // A click during the initial request gives the chosen route the connection.

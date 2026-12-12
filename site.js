@@ -9,7 +9,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const stops = [
   ['auditorium', 'Зрительный зал'], ['mirror', 'Гримёрная'], ['sky', 'Сцена', '#about'],
   ['archive', 'Костюмерная', '#costume-room'], ['rehearsal', 'Репетиционная', '#programs'],
-  ['foyer', 'Фойе', '#events'], ['workshop', 'Бутафорская', '#shop'],
+  ['foyer', 'Фойе', '#meeting-formats'], ['workshop', 'Бутафорская', '#workshop'],
   ['garden', 'Зимний сад', '.finale']
 ];
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
@@ -650,7 +650,7 @@ function preloadFoyerPassage() {
   preload.href = 'assets/theatre/'+portraitStreams['foyer-to-workshop']+'/stream/foyer-to-workshop.mp4';
   document.head.append(preload);
 }
-if (location.hash==='#events' || location.hash==='#shop') preloadFoyerPassage();
+if (location.hash==='#meeting-formats' || location.hash==='#workshop') preloadFoyerPassage();
 function prepareAfisha(metadataOnly=false) {
   if (portraitLayout.matches) { preloadFoyerPassage(); return; }
   if (reduced.matches || navigator.connection?.saveData) return;
@@ -693,7 +693,7 @@ function joinAfisha() {
 afishaFilm.addEventListener('playing',joinAfisha);
 afishaFilm.addEventListener('error',leaveAfisha);
 portraitLayout.addEventListener('change',leaveAfisha);
-for (const link of document.querySelectorAll('a[href="#events"]')) {
+for (const link of document.querySelectorAll('a[href="#meeting-formats"]')) {
   for (const intent of ['pointerenter','focus','pointerdown']) {
     link.addEventListener(intent,()=>prepareAfisha(),{passive:true});
   }
@@ -718,10 +718,10 @@ document.addEventListener('click', event => {
     scrollY + destination.getBoundingClientRect().top - padding));
   const start = routePosition(scrollY), end = routePosition(y);
   leaveAfisha();
-  const fromEntranceToAfisha = link.hash==='#events' && start<.001 && camera<.001;
+  const fromEntranceToAfisha = link.hash==='#meeting-formats' && start<.001 && camera<.001;
   flight = {start, end, cameraStart:camera ?? start, elapsed:0,
     duration:fromEntranceToAfisha ? afishaDuration : Math.min(8200,Math.max(450,Math.abs(end-start)*1450)), destination, hash:link.hash};
-  if (link.hash==='#events' || link.hash==='#shop') preloadFoyerPassage();
+  if (link.hash==='#meeting-formats' || link.hash==='#workshop') preloadFoyerPassage();
   if (fromEntranceToAfisha && !portraitLayout.matches && !navigator.connection?.saveData) {
     prepareAfisha();
     if (!afishaFilm.error) {
