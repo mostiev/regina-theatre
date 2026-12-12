@@ -118,7 +118,9 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
     <button type="button" class="person-open" aria-haspopup="dialog" aria-controls="tamara">
       <span>Тамара</span><small>Видео и рассказ</small>
     </button>
-    <button type="button" disabled aria-label="Третья персона"></button>
+    <button type="button" class="person-open" aria-haspopup="dialog" aria-controls="ekaterina">
+      <span>Екатерина</span><small>Видео и рассказ</small>
+    </button>
   </div>
   <h3 class="practice-invitation">Курс «Движение в радость»</h3>
   <div class="programme-placeholders">
@@ -299,6 +301,27 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
       </div>
       <div class="person-story">
         <p>Серьёзная, лёгкая, разная, но не опасная. Любознательная, со странно-непонятной профессией — психогенетик. Верный друг.</p>
+      </div>
+    </div>
+  </div>
+</dialog>
+<dialog id="ekaterina" class="person" aria-labelledby="ekaterina-name">
+  <div class="person-sheet">
+    <form method="dialog">
+      <span>Интересные люди</span>
+      <button autofocus>Закрыть <span aria-hidden="true">×</span></button>
+    </form>
+    <div class="person-layout">
+      <h2 id="ekaterina-name">Екатерина</h2>
+      <div class="person-film">
+        <video playsinline controls preload="none" width="464" height="848" aria-label="Беседа Регины с Екатериной" data-src="assets/people/ekaterina.mp4" data-poster="assets/people/ekaterina.jpg"></video>
+        <button type="button">Смотреть видео</button>
+      </div>
+      <div class="person-story">
+        <p>Я родилась в актёрской семье и, казалось бы, должна была продолжить династию. Но после школы с углублённым изучением французского языка я выбрала профессию переводчицы.</p>
+        <p>Я мечтала о Франции, любила её литературу, театр и кино, напевала любимые французские песни. А когда стала театральной переводчицей, соединила две свои мечты — о Франции и о театре!</p>
+        <p>Меня с юности занимали вопросы о том, зачем мы живём и почему страдаем. Я искала ответы в книгах, а в театре работа с режиссёрами помогала мне лучше понимать людей.</p>
+        <p>Со временем я увлеклась методом «Сюцай». Для меня дата рождения стала отправной точкой для размышлений о своём характере, сильных и слабых сторонах. Сейчас я делюсь этим опытом в своём Telegram-канале и провожу консультации.</p>
       </div>
     </div>
   </div>
