@@ -1264,3 +1264,31 @@ reelPlayer.addEventListener('close',()=>{
   reelVideo.removeAttribute('src');
   reelVideo.load();
 });
+
+for (const opener of document.querySelectorAll('.person-open')) {
+  const dialog = document.getElementById(opener.getAttribute('aria-controls'));
+  const video = dialog.querySelector('video');
+  const play = dialog.querySelector('.person-film button');
+  opener.addEventListener('click', () => {
+    video.poster = video.dataset.poster;
+    video.controls = false;
+    play.hidden = false;
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  });
+  play.addEventListener('click', () => {
+    video.src = video.dataset.src;
+    video.controls = true;
+    play.hidden = true;
+    video.focus({preventScroll:true});
+    video.play().catch(() => {}); // Native controls allow another try.
+  });
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  });
+}
