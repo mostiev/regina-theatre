@@ -51,7 +51,7 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
   entranceDownload = {url, controller, response, index};
 }
 </script>
-<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=swap-1"><script src="passage.js?v=route-dec12" defer></script><script src="painted-motion.js?v=camera-path-1" defer></script><script src="camera-motion.js?v=route-2" defer></script><script src="material-tiles.js?v=1" defer></script><script src="gpu-camera.js?v=projected-cells-1" defer></script><script src="decoded-planes.js?v=camera-path-1" defer></script><script src="workshop-motion.js?v=portrait-flight-3" defer></script><script src="site.js?v=swap-1" defer></script></head>
+<link rel="preload" href="assets/theatre/retina/auditorium.webp" imagesrcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" imagesizes="max(100vw, 200vh)" as="image" media="not ((max-width:650px) and (orientation:portrait))"><link rel="preload" as="image" fetchpriority="high" media="(max-width:650px) and (orientation:portrait)" href="assets/theatre/auditorium-portrait.webp"><link rel="stylesheet" href="styles.css?v=contacts-1"><script src="passage.js?v=route-dec12" defer></script><script src="painted-motion.js?v=camera-path-1" defer></script><script src="camera-motion.js?v=route-2" defer></script><script src="material-tiles.js?v=1" defer></script><script src="gpu-camera.js?v=projected-cells-1" defer></script><script src="decoded-planes.js?v=camera-path-1" defer></script><script src="workshop-motion.js?v=portrait-flight-3" defer></script><script src="site.js?v=contacts-1" defer></script></head>
 <body><div class="film-world" aria-hidden="true"><div class="scene first"><picture><source media="not ((max-width:650px) and (orientation:portrait))" srcset="assets/theatre/display/auditorium-2048.jpg 2048w, assets/theatre/display/auditorium-3072.jpg 3072w, assets/theatre/retina/auditorium.webp 3840w" sizes="max(100vw, 200vh)"><img alt="" decoding="async" fetchpriority="high" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></picture></div><div class="scene second"><img data-src="assets/theatre/retina/mirror.webp" alt=""></div><div class="scene third"><img data-src="assets/theatre/retina/sky.webp" alt=""></div>
 <div class="portrait-room portrait-hall"><div class="portrait-painting"></div></div>
 <div class="portrait-room portrait-mirror" hidden><div class="portrait-painting"></div></div>
@@ -61,7 +61,7 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
 <div class="portrait-room portrait-foyer" hidden><div class="portrait-painting"><span class="foyer-doorway" aria-hidden="true"></span></div></div>
 <div class="portrait-room portrait-workshop" hidden><div class="portrait-painting"></div></div>
 <div class="portrait-room portrait-garden" hidden><div class="portrait-painting"></div></div>
-<div class="shade"></div></div><header><a class="brand" href="#top">Регина Темир-Булат</a><nav aria-label="Содержание"><a href="#about">О Регине</a><a href="#programs">Программка</a><a href="#meeting-formats">Афиша</a></nav></header>
+<div class="shade"></div></div><header><a class="brand" href="#top">Регина Темир-Булат</a><nav aria-label="Содержание"><a href="#about">О Регине</a><a href="#programs">Программка</a><a href="movement-course.html">О курсе</a><a href="#meeting-formats">Афиша</a><a href="#contacts">Соцсети и контакты</a></nav></header>
 <main id="top"><section class="journey" aria-label="Театральное вступление"><div class="stage">
 <div class="titles">
 <div class="title current"><p class="caption">Регина Темир-Булат</p><h1>Возраст <span class="joy-line">в радость</span></h1><p class="tour-line">Гастроли продолжаются</p></div>
@@ -200,7 +200,6 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
   controls.hidden = false;
 })();
 </script>
-<div class="chapter-window" aria-hidden="true"></div>
 <section class="block paper ruled" id="faq" aria-labelledby="faq-title">
   <h2 id="faq-title">Вопросы о курсе <span>«Движение в радость»</span></h2>
   <div class="questions" data-slot="faq">
@@ -244,19 +243,26 @@ if (!location.hash && window.VideoDecoder && !navigator.connection?.saveData &&
   <button class="meeting-booking" type="button" disabled aria-describedby="booking-note">Записаться</button>
   <p id="booking-note">Запись через сайт временно недоступна.</p>
 </section>
-<div id="workshop" class="chapter-window" aria-hidden="true"></div>
+<section class="block dark" id="contacts" aria-labelledby="contacts-title">
+  <h2 id="contacts-title">Соцсети и контакты</h2>
+  <h3>Регина в соцсетях</h3>
+  <div class="social-links">
+    <a href="https://t.me/reginalove01">Telegram ↗</a>
+    <a href="https://www.instagram.com/temirbulatregina/">Instagram ↗</a>
+  </div>
+  <h3>Для связи с Людмилой</h3>
+  <div class="public-contacts">
+    <a href="tel:+79060385879">+7 906 038-58-79</a>
+    <a href="mailto:popovaludmila583@mail.ru">popovaludmila583@mail.ru</a>
+  </div>
+</section>
 <div class="finale" aria-hidden="true"></div></main>
 <dialog class="route-preparation" closedby="none" aria-labelledby="route-preparation-title">
   <p id="route-preparation-title">Готовим пролёты по театру</p>
   <progress max="7" value="0" aria-labelledby="route-preparation-title"></progress>
   <button type="button" hidden>Повторить загрузку</button>
 </dialog>
-<footer><a class="brand" href="#top">Регина Темир-Булат</a><div class="public-contacts" data-slot="contacts-and-legal">
-  <a href="mailto:popovaludmila583@mail.ru">popovaludmila583@mail.ru</a>
-  <a href="tel:+79060385879">Заявки · Людмила · +7 906 038-58-79</a>
-  <a href="tel:+79104244382">Запись на беседу · Регина · +7 910 424-43-82</a>
-  <div><a href="https://t.me/reginalove01">Telegram</a> · <a href="https://www.instagram.com/temirbulatregina/">Instagram</a></div>
-</div><a href="#top">Наверх ↑</a></footer><dialog class="reel-player" aria-label="Видео Регины">
+<footer><a class="brand" href="#top">Регина Темир-Булат</a><a href="#top">Наверх ↑</a></footer><dialog class="reel-player" aria-label="Видео Регины">
   <form method="dialog"><button aria-label="Закрыть видео" autofocus>×</button></form>
   <video controls playsinline preload="none"></video>
 </dialog>

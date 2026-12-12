@@ -9,7 +9,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const stops = [
   ['auditorium', 'Зрительный зал'], ['mirror', 'Гримёрная'], ['sky', 'Сцена', '#about'],
   ['archive', 'Костюмерная', '#costume-room'], ['rehearsal', 'Репетиционная', '#programs'],
-  ['foyer', 'Фойе', '#meeting-formats'], ['workshop', 'Бутафорская', '#workshop'],
+  ['foyer', 'Фойе', '#meeting-formats'], ['workshop', 'Бутафорская', '#contacts'],
   ['garden', 'Зимний сад', '.finale']
 ];
 const moves = ['hall-to-mirror','mirror-to-sky','sky-to-archive','archive-to-rehearsal','rehearsal-to-foyer','foyer-to-workshop','workshop-to-garden'];
@@ -197,7 +197,8 @@ function measure() {
   stageExit = positions[2]+biography.offsetHeight;
   mirrorExit = positions[1]+backstage.offsetHeight;
   for (const stop of stops.slice(3)) {
-    const y = document.querySelector(stop[2]).offsetTop-stageHeight*.25;
+    const inset = stop[2] === '#contacts' ? 0 : stageHeight*.25;
+    const y = document.querySelector(stop[2]).offsetTop-inset;
     positions.push(Math.max(positions.at(-1)+1, Math.min(bottom,y)));
   }
   const portrait = portraitLayout.matches;
@@ -650,7 +651,7 @@ function preloadFoyerPassage() {
   preload.href = 'assets/theatre/'+portraitStreams['foyer-to-workshop']+'/stream/foyer-to-workshop.mp4';
   document.head.append(preload);
 }
-if (location.hash==='#meeting-formats' || location.hash==='#workshop') preloadFoyerPassage();
+if (location.hash==='#meeting-formats' || location.hash==='#contacts') preloadFoyerPassage();
 function prepareAfisha(metadataOnly=false) {
   if (portraitLayout.matches) { preloadFoyerPassage(); return; }
   if (reduced.matches || navigator.connection?.saveData) return;
@@ -721,7 +722,7 @@ document.addEventListener('click', event => {
   const fromEntranceToAfisha = link.hash==='#meeting-formats' && start<.001 && camera<.001;
   flight = {start, end, cameraStart:camera ?? start, elapsed:0,
     duration:fromEntranceToAfisha ? afishaDuration : Math.min(8200,Math.max(450,Math.abs(end-start)*1450)), destination, hash:link.hash};
-  if (link.hash==='#meeting-formats' || link.hash==='#workshop') preloadFoyerPassage();
+  if (link.hash==='#meeting-formats' || link.hash==='#contacts') preloadFoyerPassage();
   if (fromEntranceToAfisha && !portraitLayout.matches && !navigator.connection?.saveData) {
     prepareAfisha();
     if (!afishaFilm.error) {

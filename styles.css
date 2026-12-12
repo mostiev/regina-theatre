@@ -45,7 +45,7 @@ main,footer {position:relative}
 }
 .block.dark {margin-left:auto}
 .finale {height:100svh}
-.block+.block {margin-top:clamp(2rem,9vh,7rem)}
+.block+.block {margin-top:1rem}
 .block .spread,.block .pair {display:block}
 .block .pair article {border:0;padding:0;margin-top:2rem}
 .block .feature {padding:0;background:transparent;border:0}
@@ -75,7 +75,6 @@ footer {color:var(--paper);background:linear-gradient(transparent,#101b1ce8);tex
 
 @media(prefers-reduced-motion:no-preference){
 
-  #meeting-formats + #workshop {margin-top:46svh}
 }
 
 main {overflow-x:clip}
@@ -123,7 +122,6 @@ main {overflow-x:clip}
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
   .journey {height:280svh}
 
-  #meeting-formats + #workshop {margin-top:150svh}
 }
 
 .portrait-room {display:none}
@@ -200,7 +198,6 @@ main {overflow-x:clip}
   .portrait-rehearsal .portrait-painting {background-image:url("assets/theatre/rehearsal-portrait.webp")}
 }
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
-  #costume-room {height:170svh}
   .portrait-rehearsal .portrait-painting::before,.portrait-rehearsal .portrait-painting::after {
     content:"";position:absolute;inset:0;background:inherit;
     transform-origin:13% 19%;
@@ -220,7 +217,6 @@ main {overflow-x:clip}
   .portrait-foyer .portrait-painting {background-image:url("assets/theatre/foyer-portrait.webp")}
 }
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
-  .chapter-window:has(+ #faq) {height:170svh}
   .portrait-foyer .portrait-painting::before,.portrait-foyer .portrait-painting::after {
     content:"";position:absolute;inset:0;background:inherit;
     filter:brightness(1.55);
@@ -269,7 +265,6 @@ main {overflow-x:clip}
   .portrait-garden .portrait-painting {background-image:url("assets/theatre/garden-portrait.webp")}
 }
 @media(max-width:650px) and (orientation:portrait) and (prefers-reduced-motion:no-preference){
-  .chapter-window:has(+ .finale) {height:140svh}
   .portrait-garden .portrait-painting::before,.portrait-garden .portrait-painting::after {
     content:"";position:absolute;inset:0;background:inherit;
     mask-image:radial-gradient(ellipse 23% 9% at 16% 41%,black 60%,transparent);
@@ -438,8 +433,7 @@ html:has(.reel-player[open]) {overflow:hidden}
 /* Leave enough scroll distance to traverse each doorway in either direction. */
 @media (prefers-reduced-motion:no-preference) {
   .journey {min-height:460svh}
-  .chapter-window {min-height:150svh}
-  #meeting-formats + #workshop {margin-top:150svh}
+  .chapter-window {height:76svh}
 }
 
 /* Keep a little movement in the velvet even when it fills the whole opening. */
@@ -474,7 +468,7 @@ html:has(.route-preparation[open]) {overflow:hidden}
 .route-preparation button {background:transparent;border:1px solid var(--gold);border-radius:2rem;color:inherit;font:inherit;padding:.65rem 1.2rem;cursor:pointer}
 
 /* The letter scrolls with the document while the dressing room stays on stage. */
-.journey {position:relative;display:grid;grid-template:180svh auto 180svh auto 160svh / minmax(0,1fr);height:auto;min-height:0;align-items:start}
+.journey {position:relative;display:grid;grid-template:110svh auto 72svh auto 78svh / minmax(0,1fr);height:auto;min-height:0;align-items:start}
 .journey > .stage {grid-area:1 / 1 / -1 / 2}
 .stage:has(.title:not(:first-child).current) :is(.titles,.stage-foot) {visibility:hidden}
 .journey > .biography {grid-area:4 / 1;min-width:0}
@@ -484,7 +478,7 @@ html:has(.route-preparation[open]) {overflow:hidden}
 .backstage-letter p {max-width:54ch;font-size:clamp(1rem,1.3vw,1.22rem);line-height:1.52}
 .backstage-letter p + p {margin-top:.8em}
 @media(max-width:750px){.backstage-letter {width:min(93%,38rem);padding-left:var(--gutter);padding-block:12svh 8svh}.backstage-letter p {line-height:1.55}}
-@media(prefers-reduced-motion:reduce){.journey {grid-template-rows:100svh auto 100svh auto 100svh}}
+@media(prefers-reduced-motion:reduce){.journey {grid-template-rows:100svh auto 25svh auto 36svh}}
 
 #programs {top:-.75rem}
 .lesson-buttons {display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
@@ -613,3 +607,31 @@ html:has(.person[open]) {overflow:hidden}
 @media(max-width:760px),(max-height:550px) {
   .brief-story h2 {align-self:center}
 }
+
+header {background:linear-gradient(#0c141beb,#10191bc4 70%,#10191b88);text-shadow:0 1px 4px #000}
+header nav {gap:clamp(.9rem,2.3vw,2.6rem)}
+header nav a {display:inline-flex;align-items:center;min-height:44px;font-size:1rem}
+header nav a:last-child {color:var(--gold)}
+#contacts {width:min(100%,45rem + 2 * var(--gutter));padding-block:clamp(3.5rem,10svh,7rem)}
+#contacts::before {inset:0 0 0 -12%;background:linear-gradient(90deg,transparent,#101a1dd9 19%,#101a1dec);mask-image:linear-gradient(transparent,#000 3.5rem,#000 calc(100% - 3.5rem),transparent)}
+#contacts h2 {font-size:clamp(2.4rem,5.6vw,5rem);text-wrap:balance}
+#contacts h3 {font-size:clamp(1.45rem,2.5vw,2.1rem);margin:1.2em 0 .5em;color:var(--gold)}
+.social-links {display:flex;flex-wrap:wrap;gap:.65rem}
+.social-links a,.public-contacts a {display:flex;align-items:center;min-height:48px;font-size:clamp(1.125rem,1.6vw,1.4rem)}
+.social-links a {padding:.5rem 1rem;border-radius:2rem;border:1px solid var(--gold);background:#132325}
+.social-links a:is(:hover,:focus-visible) {background:var(--gold);color:var(--ink);text-shadow:none;text-decoration:none}
+.public-contacts a {width:fit-content;text-decoration:underline;text-underline-offset:.28em}
+@media(max-width:960px) {
+  header {flex-direction:column;gap:0;padding:.65rem 3vw .25rem}
+  header .brand {max-width:none;font-size:1.25rem}
+  header nav {flex-wrap:wrap;justify-content:center;gap:0 1.25rem}
+}
+@media(max-width:600px) {
+  header nav {width:min(100%,19rem);column-gap:1.1rem}
+  header nav a {font-size:1rem}
+  #contacts {padding-inline:5vw}
+  #contacts::before {inset:0;background:#101a1dc9}
+  .social-links a {padding-inline:.75rem}
+}
+#contacts:focus {outline:none}
+#contacts:focus-visible h2 {text-decoration:underline;text-decoration-color:var(--gold);text-decoration-thickness:2px;text-underline-offset:.14em}
