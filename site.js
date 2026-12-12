@@ -335,7 +335,7 @@ async function nativePassage(passage) {
   video.addEventListener('seeked',()=>{ passage.restarting=false; frameAvailable(); });
   video.addEventListener('error',schedule);
   // A decoder reset should not start a second network transfer in Safari.
-  let original = passage.continuous && entranceFilms.get(passage.url);
+  let original = !passage.wide && entranceFilms.get(passage.url);
   if (passage.continuous && !original && !navigator.connection?.saveData) {
     // iOS can defer range requests for a paused video in Low Power Mode.
     const controller = passage.download = new AbortController();
@@ -476,6 +476,13 @@ function renderPassage(index,t) {
     return;
   }
   const target = Math.min(video.duration-1/passage.fps,t*video.duration);
+  // Upload the completed image before changing currentTime. During the next
+  // seek WebKit can already report the target while still displaying the old frame.
+  if (displayed<0) film.style.opacity='0';
+  else {
+    const accuracy = passage.continuous ? 1 : clamp((.85-Math.abs(target-displayed))/.45);
+    showPassage(video,index,Math.round(Math.min(passage.lastFrame,displayed*passage.fps)),passage.lastFrame,t,accuracy);
+  }
   if (!video.seeking && Math.abs(video.currentTime-target) > .5/passage.fps) {
     video.currentTime = target;
     if (passage.continuous) {
@@ -494,9 +501,6 @@ function renderPassage(index,t) {
       },350);
     }
   }
-  if (displayed<0) { film.style.opacity='0'; return; }
-  const accuracy = passage.continuous ? 1 : clamp((.85-Math.abs(target-displayed))/.45);
-  showPassage(video,index,Math.round(Math.min(passage.lastFrame,displayed*passage.fps)),passage.lastFrame,t,accuracy);
 }
 
 const portraitRooms = [...world.querySelectorAll('.portrait-room')];

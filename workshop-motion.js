@@ -81,7 +81,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
     shader(gl.FRAGMENT_SHADER,`precision highp float;
       varying vec2 uv;
       uniform sampler2D painting, matte, luma, chroma;
-      uniform bool planar, fullRange;
+      uniform bool planar, fullRange, nativeFilm;
       vec3 paintingAt(vec2 coord){
         if(!planar)return texture2D(painting,coord).rgb;
         float y=texture2D(luma,coord).r;
@@ -110,7 +110,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
         float weight=material.a*material.r;
         float lamp=material.a*(1.-material.r);
         if(material.a<.004){
-          if(!hasCamera) discard;
+          if(!hasCamera && !nativeFilm) discard;
           gl_FragColor=vec4(paintingAt(pos),1.);
           return;
         }
@@ -122,7 +122,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
         vec3 rgb=paintingAt(pos-shift);
         rgb+=vec3(.092,.064,.026)*lamp*(.48+.38*sin(phase*2.)+.14*sin(phase*5.));
         float alpha=smoothstep(.004,.08,material.a);
-        if(hasCamera) gl_FragColor=vec4(mix(paintingAt(pos),rgb,alpha),1.);
+        if(hasCamera || nativeFilm) gl_FragColor=vec4(mix(paintingAt(pos),rgb,alpha),1.);
         else gl_FragColor=vec4(rgb,alpha);
       }`);
     gl.linkProgram(program);
@@ -157,7 +157,7 @@ function paintedMaterials(parent, visible, scenePaintPending) {
       const ctx=tile.getContext('2d');
       const phase=gl.getUniformLocation(program,'phase');
       const uniforms={};
-      for(const name of ['displacementMap','hasMaterial','hasCamera','gridOrigin','gridSize','atlasSize','imageSize','cameraPhase','planar','fullRange']){
+      for(const name of ['displacementMap','hasMaterial','hasCamera','gridOrigin','gridSize','atlasSize','imageSize','cameraPhase','planar','fullRange','nativeFilm']){
         uniforms[name]=gl.getUniformLocation(program,name);
       }
       let artWidth=0, artHeight=0, planeWidth=0, planeHeight=0;
@@ -223,6 +223,9 @@ function paintedMaterials(parent, visible, scenePaintPending) {
         }
         gl.uniform1i(uniforms.displacementMap,Number(useDisplacement));
         gl.uniform1i(uniforms.hasMaterial,Number(hasMatte()));
+        // Safari can composite a newer video frame below an older material patch.
+        // Draw both from the same uploaded frame to avoid bright cutout edges.
+        gl.uniform1i(uniforms.nativeFilm,Number(source instanceof HTMLVideoElement));
         gl.uniform1i(uniforms.hasCamera,Number(hasMotion()));
         if(hasMotion()){
           const m=cameraMap;
