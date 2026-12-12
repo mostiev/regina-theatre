@@ -501,3 +501,36 @@ html:has(.route-preparation[open]) {overflow:hidden}
 @media(max-width:750px){footer {flex-wrap:wrap}.public-contacts {width:100%}.public-contacts a {padding-block:.25rem}}
 
 .course-link {display:grid;place-items:center;text-align:center}
+
+#faq {width:min(100%, 53rem + 2 * var(--gutter));padding-block:4rem}
+#faq::before {
+  inset:0 -9% 0 0;
+  background:linear-gradient(90deg,#0d191df0,#0d191dd9 82%,transparent);
+  mask-image:linear-gradient(transparent,#000 4rem,#000 calc(100% - 4rem),transparent)
+}
+#faq h2 {font-size:clamp(2.1rem,6.5vw,4.8rem);margin-bottom:2rem}
+#faq h2 span {display:block;color:var(--gold);font-size:.65em;letter-spacing:-.025em;margin-top:.3em}
+.questions {border-bottom:1px solid #f5d79b88}
+.questions details {border-top:1px solid #f5d79b88}
+.questions summary {
+  display:flex;align-items:center;justify-content:space-between;gap:1rem;
+  padding:1.25rem 0;cursor:pointer;list-style:none;font:clamp(1.4rem,2.3vw,1.85rem)/1.25 Georgia,serif
+}
+.questions summary::-webkit-details-marker {display:none}
+.questions summary:focus-visible {outline:3px solid var(--gold);outline-offset:4px}
+.answer-action {
+  display:grid;place-items:center;flex:none;min-height:48px;padding:.6rem 1.1rem;
+  font:600 1.125rem/1.25 Arial,sans-serif;color:var(--ink);background:var(--gold);
+  border:1px solid var(--gold);border-radius:2rem;text-shadow:none
+}
+details[open] .answer-action {color:var(--paper);background:var(--ink)}
+.questions summary:hover .answer-action {background:#fff9e9;color:var(--ink)}
+details[open] .answer-action span:first-child,details:not([open]) .answer-action span:last-child {display:none}
+.questions p,#faq .cta {font-size:clamp(1.125rem,1.55vw,1.3rem);line-height:1.55}
+.questions p {max-width:63ch;margin-bottom:1em}
+#faq .cta {margin-top:1rem}
+@media(max-width:720px) {
+  #faq {padding-inline:5vw}
+  #faq::before {inset:0;background:#0d191dd9}
+  .questions summary {flex-direction:column;align-items:flex-start;gap:.8rem}
+}
