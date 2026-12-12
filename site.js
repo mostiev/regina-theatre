@@ -18,6 +18,8 @@ const portraitStreams = {
   'sky-to-archive': 'portrait-wardrobe',
   'foyer-to-workshop': 'portrait-arch'
 };
+// These three portrait shots have no interchangeable painted zoom.
+const continuousShots = new Set(['sky-to-archive','foyer-to-workshop','workshop-to-garden']);
 function portraitMaterials(name) {
   return portraitStreams[name] ? portraitStreams[name]+'/materials' : 'portrait-materials/'+name;
 }
@@ -240,7 +242,7 @@ const passages = new Map();
 // On a reversal reuse the compressed originals. Decoded surfaces are still
 // released on exit. Keep the small motion maps for the return trip.
 const recentPassages = new Map();
-// Keep the seven desktop or two opening portrait originals for the return trip. Decoded
+// Keep the prepared compressed originals for the return trip. Decoded
 // frames and GPU surfaces still belong only to the shots around the camera.
 const entranceFilms = new Map();
 const preparation = document.querySelector('.route-preparation');
@@ -280,6 +282,9 @@ function disposePassage(index,passage,remember=false) {
   if(!passages.size)cameraDecoder.close();
   if (passage.indexed) passage.indexed.dispose();
   else {
+    clearTimeout(passage.seekCheck);
+    passage.download?.abort();
+    if (passage.objectURL) URL.revokeObjectURL(passage.objectURL);
     passage.video.removeAttribute('src');
     passage.video.load();
   }
@@ -295,7 +300,7 @@ function preparePassage(index) {
   const folder=portrait ? portraitFolder : 'travel-hd';
   const root='assets/theatre/'+folder;
   const url=root+'/'+name+(portrait ? '.mp4' : '/passage.mp4');
-  const passage={url,wide:!portrait,lastFrame:portrait ? 212 : 141,fps:portrait ? 60 : 24};
+  const passage={url,continuous:portrait && continuousShots.has(name),wide:!portrait,lastFrame:portrait ? 212 : 141,fps:portrait ? 60 : 24};
   if (portrait || garden) materialEffect.prepare(portrait ? portraitMaterials(name) : 'wide');
   passages.set(index,passage);
   if (window.VideoDecoder) {
@@ -313,7 +318,7 @@ function preparePassage(index) {
   } else nativePassage(passage);
   return passage;
 }
-function nativePassage(passage) {
+async function nativePassage(passage) {
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -324,10 +329,29 @@ function nativePassage(passage) {
     passage.displayed = video.currentTime;
     schedule();
   }
+  video.addEventListener('loadedmetadata',schedule);
   video.addEventListener('loadeddata',frameAvailable);
-  video.addEventListener('seeked',frameAvailable);
+  video.addEventListener('seeked',()=>{ passage.restarting=false; frameAvailable(); });
   video.addEventListener('error',schedule);
-  video.src = passage.url;
+  // A decoder reset should not start a second network transfer in Safari.
+  let original = passage.continuous && entranceFilms.get(passage.url);
+  if (passage.continuous && !original && !navigator.connection?.saveData) {
+    // iOS can defer range requests for a paused video in Low Power Mode.
+    const controller = passage.download = new AbortController();
+    try {
+      const response = await fetchCameraFilm(passage.url,{signal:controller.signal});
+      if (response.ok && response.status===200) {
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (controller.signal.aborted) return;
+        original = bytes;
+        entranceFilms.set(passage.url,bytes);
+      }
+    } catch { /* Safari can still use its URL player. */ }
+    if (controller.signal.aborted) return;
+  }
+  if (original) passage.objectURL = URL.createObjectURL(new Blob([original],{type:'video/mp4'}));
+  video.src = passage.objectURL || passage.url;
+  if (passage.continuous) video.load();
 }
 
 // The viewpoint is scrubbed. The small painted details use their own clock.
@@ -421,7 +445,8 @@ function renderPassage(index,t) {
   if (indexed && !indexed.failed) {
     const point = Math.round(t*passage.lastFrame);
     indexed.draw(point);
-    const accuracy = indexed.shown<0 ? 0 : clamp((.17-Math.abs(point-indexed.shown)/passage.lastFrame)/.085);
+    // During a seek keep the last original frame until its replacement arrives.
+    const accuracy = indexed.shown<0 ? 0 : passage.continuous ? 1 : clamp((.17-Math.abs(point-indexed.shown)/passage.lastFrame)/.085);
     showPassage(indexed.canvas,index,indexed.shown,passage.lastFrame,t,accuracy,passage.map,indexed);
     return;
   }
@@ -433,14 +458,31 @@ function renderPassage(index,t) {
     nativePassage(passage);
   }
   const {video,displayed} = passage;
-  if (video.error || video.readyState<2 || !Number.isFinite(video.duration)) {
+  if (video.error || !Number.isFinite(video.duration) || (!passage.continuous && video.readyState<2)) {
     film.style.opacity='0';
     return;
   }
   const target = Math.min(video.duration-1/passage.fps,t*video.duration);
-  if (!video.seeking && Math.abs(video.currentTime-target) > .5/passage.fps) video.currentTime = target;
-  // If a seek is late, the two live sets already crossfade underneath it.
-  const accuracy = clamp((.85-Math.abs(target-displayed))/.45);
+  if (!video.seeking && Math.abs(video.currentTime-target) > .5/passage.fps) {
+    video.currentTime = target;
+    if (passage.continuous) {
+      clearTimeout(passage.seekCheck);
+      passage.seekCheck = setTimeout(()=>{
+        if (passages.get(index)!==passage || Math.floor(camera)!==index) return;
+        // WebKit sometimes leaves a reattached, paused player in "seeking"
+        // indefinitely. Restart the local blob only if the seek is still stuck.
+        if (video.seeking && passage.objectURL && !passage.restarting) {
+          passage.restarting = true;
+          video.load();
+          return;
+        }
+        if (!video.seeking && video.readyState>=2) passage.displayed = video.currentTime;
+        schedule();
+      },350);
+    }
+  }
+  if (displayed<0) { film.style.opacity='0'; return; }
+  const accuracy = passage.continuous ? 1 : clamp((.85-Math.abs(target-displayed))/.45);
   showPassage(video,index,Math.round(Math.min(passage.lastFrame,displayed*passage.fps)),passage.lastFrame,t,accuracy);
 }
 
@@ -581,6 +623,7 @@ shade.before(afishaFilm);
 // Navigation to the foyer gives us the whole journey to fetch its next shot.
 function preloadFoyerPassage() {
   if (!portraitLayout.matches || reduced.matches || navigator.connection?.saveData ||
+      passages.has(5) || entranceFilms.has('assets/theatre/'+portraitStreams['foyer-to-workshop']+'/stream/foyer-to-workshop.mp4') ||
       document.getElementById('foyer-passage-preload')) return;
   const preload = document.createElement('link');
   preload.id = 'foyer-passage-preload';
@@ -689,14 +732,14 @@ reduced.addEventListener('change',interruptFlight);
 function paintPortraitRooms(view) {
   const enterMirror = smooth(clamp((view-.15)/.67));
   const enterSky = smooth(clamp((view-1.12)/.71));
-  const enterArchive = smooth(clamp((view-2.06)/.55));
+  const enterArchive = Number(view>=2.5);
   const throughArch = smooth(clamp((view-3.46)/.38));
   const throughDoors = smooth(clamp((view-4.46)/.38));
   const doorZoom = 1 + 13*throughDoors*throughDoors;
-  const foyerArch = smooth(clamp((view-5.24)/.54));
-  const archZoom = 1+12*foyerArch*foyerArch;
-  const enterGarden = preparedPortraits.get(7)?.ready ? smooth(clamp((view-6.18)/.62)) : 0;
-  const workshopZoom = 1 + 12*enterGarden*enterGarden;
+  // Under the film keep exactly one full-size set. No inset rectangles,
+  // giant scaled paintings or overlapping costumes if a frame is late.
+  const inWorkshop = view>=5.5;
+  const inGarden = view>=6.5 && !!preparedPortraits.get(7)?.ready;
   hideRoom(portraitHall, enterMirror === 1);
   hideRoom(portraitMirror, enterMirror === 0 || enterSky === 1);
   if (!portraitHall.hidden) {
@@ -725,7 +768,7 @@ function paintPortraitRooms(view) {
     portraitRehearsal.style.opacity = smooth(clamp(throughArch/.22));
     portraitRehearsal.firstElementChild.style.transform = 'scale('+(doorZoom+.1*rim)+')';
   }
-  hideRoom(portraitFoyer, throughDoors === 0 || foyerArch === 1);
+  hideRoom(portraitFoyer, throughDoors === 0 || inWorkshop);
   if (!portraitFoyer.hidden) {
     // Project the painted door opening about the same pivot as the camera zoom.
     const left = Math.max(0,79.5-8.8*doorZoom);
@@ -735,32 +778,10 @@ function paintPortraitRooms(view) {
     portraitFoyer.style.clipPath = throughDoors === 1 ? 'none' :
       'inset('+top+'% '+right+'% '+bottom+'% '+left+'%)';
     portraitFoyer.style.opacity = smooth(clamp(throughDoors/.25));
-    portraitFoyer.firstElementChild.style.transform = 'scale('+(archZoom+.06*(1-throughDoors))+')';
+    portraitFoyer.firstElementChild.style.transform = 'scale('+(1+.06*(1-throughDoors))+')';
   }
-  hideRoom(portraitWorkshop, foyerArch === 0 || enterGarden === 1);
-  if (!portraitWorkshop.hidden) {
-    // Keep the reveal inside the far arch as its painted jambs move out of frame.
-    const left = Math.max(0,59-7*archZoom);
-    const right = Math.max(0,41-7*archZoom);
-    const top = Math.max(0,50-5.3*archZoom*paintingHeightRatio);
-    const bottom = Math.max(0,50-6*archZoom*paintingHeightRatio);
-    const curve = 10*(1-foyerArch);
-    portraitWorkshop.style.clipPath = foyerArch === 1 ? 'none' :
-      'inset('+top+'% '+right+'% '+bottom+'% '+left+'% round '+curve+'% '+curve+'% 0 0)';
-    portraitWorkshop.style.opacity = smooth(clamp(foyerArch/.23));
-    portraitWorkshop.firstElementChild.style.transform = 'scale('+(workshopZoom+.06*(1-foyerArch))+')';
-  }
-  hideRoom(portraitGarden, enterGarden === 0);
-  if (!portraitGarden.hidden) {
-    // Project the miniature garden doorway around its centre in the workshop painting.
-    const side = Math.max(0,50-8*workshopZoom);
-    const top = Math.max(0,50+(18-7*workshopZoom)*paintingHeightRatio);
-    const bottom = Math.max(0,50-(18+7*workshopZoom)*paintingHeightRatio);
-    portraitGarden.style.clipPath = enterGarden === 1 ? 'none' :
-      'inset('+top+'% '+side+'% '+bottom+'% '+side+'% round '+6*(1-enterGarden)+'% '+6*(1-enterGarden)+'% 0 0)';
-    portraitGarden.style.opacity = smooth(clamp(enterGarden/.23));
-    portraitGarden.firstElementChild.style.transform = 'scale('+(1+.08*(1-enterGarden))+')';
-  }
+  hideRoom(portraitWorkshop, !inWorkshop || inGarden);
+  hideRoom(portraitGarden, !inGarden);
   portraitFilms.forEach((scene,index) => {
     const visible = !portraitRooms[index].hidden && (index===0 || preparedPortraits.get(index)?.ready);
     updateAmbient(scene,Boolean(visible && !reduced.matches && !document.hidden),
@@ -997,9 +1018,32 @@ function paint(now) {
       if (fraction<.35) preparePassage(from-1);
     }
   }
+  if (flightCheck) flightCheck(from,fraction);
   paintLabels(view,fraction);
 }
 
+// Opt-in on-device inspection. Counts stay in this tab and never leave the phone.
+const flightCheck = location.search==='?flightcheck=1' && (() => {
+  const panel=document.createElement('output');
+  panel.style.cssText='position:fixed;top:58px;left:8px;z-index:9999;background:#111e;color:white;font:13px monospace;padding:5px;pointer-events:none;white-space:pre';
+  document.body.append(panel);
+  const counts=new Map();
+  let lastView=0;
+  return (i,t)=>{
+    const shot=passages.get(i), q=shot?.indexed;
+    const actual=q?.shown ?? Math.round((shot?.displayed ?? -1)*60);
+    const target=Math.round(t*(shot?.lastFrame || 212));
+    if(shot?.continuous && t>.1 && t<.9 && lastView!==i+t){
+      const key=i+(i+t>lastView?'↓':'↑');
+      const row=counts.get(key)||new Set();
+      if (Number(film.style.opacity)>.98 && previousSource===(q?.canvas || shot.video) && actual>=0) row.add(actual);
+      counts.set(key,row);
+    }
+    lastView=i+t;
+    panel.textContent=i+' '+(q?'decoder':'video')+' '+actual+'/'+target+' '+film.style.opacity.slice(0,4)+'\n'+
+      Array.from(counts,([key,frames])=>key+frames.size).join(' ');
+  };
+})();
 const progressBar = stage.querySelector('.progress b');
 let progressScale, labelScroll = 0;
 function paintLabels(view,fraction) {
@@ -1096,7 +1140,8 @@ async function prepareEntrance() {
       navigator.connection?.saveData || location.hash || scrollY || document.hidden) return;
   const portrait = portraitLayout.matches;
   const meter = preparation.querySelector('progress');
-  meter.max = portrait ? 2 : moves.length;
+  const sequence = moves.map((_,i)=>i).filter(i=>!portrait || i<2 || continuousShots.has(moves[i]));
+  meter.max = sequence.length;
   let next = 0, lastProgress = 0, lastByteAt = performance.now();
   const retry = preparation.querySelector('button');
   retry.addEventListener('click', () => location.reload());
@@ -1122,7 +1167,7 @@ async function prepareEntrance() {
   window.addEventListener('pagehide',close);
   async function loadShots() {
     while (preparation.open && next < meter.max) {
-      const index = next++;
+      const index = sequence[next++];
       const shot = preparePassage(index);
       const decoder = shot.indexed;
       if (!decoder) throw Error('Camera decoder unavailable');
