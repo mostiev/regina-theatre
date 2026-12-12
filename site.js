@@ -280,6 +280,7 @@ function disposePassage(index,passage,remember=false) {
   passage.map?.dispose();
   passages.delete(index);
   if(!passages.size)cameraDecoder.close();
+  clearTimeout(passage.watchdog);
   if (passage.indexed) passage.indexed.dispose();
   else {
     clearTimeout(passage.seekCheck);
@@ -445,6 +446,18 @@ function renderPassage(index,t) {
   if (indexed && !indexed.failed) {
     const point = Math.round(t*passage.lastFrame);
     indexed.draw(point);
+    // A hardware session can stop returning frames after Safari suspends the tab.
+    // If the playhead is still stuck, switch to the same original in a local player.
+    if (passage.continuous && !passage.watchdog && indexed.shown!==point && entranceFilms.has(passage.url)) {
+      const before=indexed.shown;
+      passage.watchdog=setTimeout(()=>{
+        passage.watchdog=undefined;
+        if (document.hidden || Math.floor(camera)!==index || passage.indexed!==indexed ||
+            indexed.shown!==before || indexed.shown===indexed.wanted || camera===index) return;
+        indexed.failed=true;
+        schedule();
+      },750);
+    }
     // During a seek keep the last original frame until its replacement arrives.
     const accuracy = indexed.shown<0 ? 0 : passage.continuous ? 1 : clamp((.17-Math.abs(point-indexed.shown)/passage.lastFrame)/.085);
     showPassage(indexed.canvas,index,indexed.shown,passage.lastFrame,t,accuracy,passage.map,indexed);
@@ -1028,7 +1041,39 @@ const flightCheck = location.search==='?flightcheck=1' && (() => {
   panel.style.cssText='position:fixed;top:58px;left:8px;z-index:9999;background:#111e;color:white;font:13px monospace;padding:5px;pointer-events:none;white-space:pre';
   document.body.append(panel);
   const counts=new Map();
-  let lastView=0;
+  let lastView=0, status='Подготовка';
+  // Exercise real scroll events, including the long reading sections.
+  // Only the explicit diagnostic URL runs this test. A touch cancels it.
+  let cancelled=false;
+  window.addEventListener('touchstart',()=>{cancelled=true;},{once:true,passive:true});
+  const run = async () => {
+    const tick=()=>new Promise(requestAnimationFrame);
+    while(preparation.open || !positions.length || document.hidden) await tick();
+    if (reduced.matches || !portraitLayout.matches || cancelled) return;
+    startingAtEntrance=false;
+    for (const dir of [1,-1]) {
+      status=dir>0?'Вниз':'Вверх';
+      for(let i=dir>0?0:6; i>=0 && i<7; i+=dir){
+        const low=i===1?mirrorExit:i===2?stageExit:positions[i],high=positions[i+1];
+        const duration=continuousShots.has(moves[i])?4500:1400;
+        let elapsed=0, last=await tick();
+        while(elapsed<duration){
+          if(cancelled || document.hidden || !portraitLayout.matches || reduced.matches)return;
+          const t=elapsed/duration;
+          scrollTo(0,low+(high-low)*(dir>0?t:1-t));
+          const now=await tick();
+          elapsed+=Math.min(75,now-last);
+          last=now;
+        }
+        if(cancelled)return;
+        scrollTo(0,dir>0?high:low);
+        await tick();
+      }
+    }
+    status='Готово';
+    schedule();
+  };
+  window.addEventListener('load',()=>requestAnimationFrame(run),{once:true});
   return (i,t)=>{
     const shot=passages.get(i), q=shot?.indexed;
     const actual=q?.shown ?? Math.round((shot?.displayed ?? -1)*60);
@@ -1040,7 +1085,7 @@ const flightCheck = location.search==='?flightcheck=1' && (() => {
       counts.set(key,row);
     }
     lastView=i+t;
-    panel.textContent=i+' '+(q?'decoder':'video')+' '+actual+'/'+target+' '+film.style.opacity.slice(0,4)+'\n'+
+    panel.textContent=status+' '+i+' '+(q?'decoder':'video')+' '+actual+'/'+target+' '+film.style.opacity.slice(0,4)+'\n'+
       Array.from(counts,([key,frames])=>key+frames.size).join(' ');
   };
 })();
