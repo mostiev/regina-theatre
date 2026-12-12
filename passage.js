@@ -49,7 +49,7 @@ const cameraDecoder = (() => {
               const work=pending;
               if (decoder!==current || !work || work.owner!==selected) return;
               const point = frame.timestamp;
-              if (work.cache && cachedKey===work.key && !frames.has(point)) {
+              if (work.cache && cachedKey===work.key && !frames.has(point) && Math.abs(point-work.point)<=3) {
                 frames.set(point,frame.clone());
               }
               if (point===work.point || (work.cache && point===work.owner.wanted)) work.present(point,frame);
@@ -214,8 +214,8 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
     // Start the film and its frame index together. The first frames can be
     // displayed while the rest of the same response is still arriving.
     const movieURL=tailFirst ? root+'/'+name+'/return.avc' : url;
-    const wideFilm = root==='assets/theatre/travel-hd' && !navigator.connection?.saveData;
-    const requestFilm = wideFilm && !tailFirst ? fetchDesktopFilm : fetch;
+    const cacheFilm = !navigator.connection?.saveData && !useRanges;
+    const requestFilm = cacheFilm && !tailFirst ? fetchCameraFilm : fetch;
     const film = useRanges || savedFilm ? null : entrance?.response ?? requestFilm(movieURL,{signal:controller.signal,priority:tailFirst?'high':'auto'}).catch(()=>null);
     const [manifest,download] = await Promise.all([passageIndexes.get(root),film]);
     const index = manifest[name];
@@ -260,8 +260,8 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
       if (waitingFor && loaded>=waitingFor) { waitingFor=0; onChange(); }
     }
     if (loaded!==bytes.length) throw Error('Incomplete passage');
-    if (wideFilm && !controller.signal.aborted && !response.headers.get('X-Theatre-Local')) {
-      saveDesktopFilm(url,bytes).catch(() => {});
+    if (cacheFilm && !controller.signal.aborted && !response.headers.get('X-Theatre-Local')) {
+      saveCameraFilm(url,bytes).catch(() => {});
     }
     // The entrance may still be on frame zero when its last packet arrives.
     if(entrance && group===4 && !controller.signal.aborted)onChange();
@@ -312,16 +312,15 @@ function indexedPassage(name, onChange, root, url, useRanges, onFrame, tailFirst
     }
     if (cameraDecoder.deferIfBusy()) return;
     const key = point-point%group;
-    // Wide films use four-frame groups. Longer portrait groups keep their
-    // single-frame memory budget. Never wait for a future packet to arrive.
-    const cache = group===4 && !navigator.connection?.saveData;
+    // Reuse nearby original frames for short steps and reversals in either layout.
+    const cache = !navigator.connection?.saveData;
     let last = point;
     // During a jump decode only as far as the playhead. On a small forward
     // step, finish the group if its following packets have already arrived.
     const step = point-state.shown;
     if (cache && state.shown>=0 && step>0 && step<=2) {
       const available = source===bytes && !tailFirst ? loaded : offset+source.length;
-      while (last+1<Math.min(key+group,ends.length-1) && ends[last+2]<=available) last++;
+      while (last+1<Math.min(key+group,point+4,ends.length-1) && ends[last+2]<=available) last++;
     }
     cameraDecoder.submit({owner:state,key,point,cache,config,format,change:onChange,fail:failed,present},
       source,offset,ends,last);

@@ -238,11 +238,11 @@ function measure() {
 // The browser can fetch byte ranges and seek to nearby keyframes in either direction.
 const passages = new Map();
 // On a reversal reuse the compressed originals. Decoded surfaces are still
-// released on exit. Four entries cover the return across the middle rooms.
+// released on exit. Keep the small motion maps for the return trip.
 const recentPassages = new Map();
-// Keep the seven compressed desktop originals for the return trip. Decoded
+// Keep the seven desktop or two opening portrait originals for the return trip. Decoded
 // frames and GPU surfaces still belong only to the shots around the camera.
-const desktopFilms = new Map();
+const entranceFilms = new Map();
 const preparation = document.querySelector('.route-preparation');
 // The next film can take a whole refresh to register in Safari. Once the
 // opening film has finished arriving, use the reader's pause at the entrance.
@@ -268,12 +268,12 @@ function coveredGardenReturn() {
   return take?.receivingReturn && camera>6 && camera<7 && previousSource===take.canvas && Number(film.style.opacity)===1;
 }
 function disposePassage(index,passage,remember=false) {
-  if(remember && passage.wide && passage.map?.pixels && !navigator.connection?.saveData) {
+  if(remember && passage.map?.pixels && !navigator.connection?.saveData) {
     recentPassages.set(passage.url, {
       field:passage.map.pixels,
-      film:passage.indexed?.completeFilm()
+      film:passage.wide ? passage.indexed?.completeFilm() : undefined
     });
-    if(recentPassages.size>4)recentPassages.delete(recentPassages.keys().next().value);
+    if(recentPassages.size>moves.length)recentPassages.delete(recentPassages.keys().next().value);
   }
   passage.map?.dispose();
   passages.delete(index);
@@ -306,7 +306,7 @@ function preparePassage(index) {
     };
     const saved=recentPassages.get(url);
     recentPassages.delete(url);
-    const filmBytes=desktopFilms.get(url) || saved?.film;
+    const filmBytes=entranceFilms.get(url) || saved?.film;
     const tailFirst=!filmBytes && garden && !portrait && camera-index>=.7;
     passage.indexed=indexedPassage(name,schedule,root,url,useRanges,capture,tailFirst,filmBytes);
     passage.map=prepareCameraMap(name,portrait,schedule,saved?.field);
@@ -903,12 +903,19 @@ function paint(now) {
   }
   const t=clamp((fraction-.18)/.64);
   const weights=smooth(t);
+  // Keep ambient players running, but skip transforms safely behind the opaque film.
+  const shot = passages.get(from);
+  const covered = shot?.indexed && previousSource===shot.indexed.canvas &&
+    film.style.opacity==='1' && fraction>(portrait ? .045 : .12) && fraction<(portrait ? .955 : .88) &&
+    Math.abs(shot.indexed.shown/shot.lastFrame-fraction)<.08;
+
   if (portrait) {
     // At the two splices the video shares its composition with the room artwork.
     // Keep the live set registered underneath while the first/last frame fades.
-    let backingView=view;
-    const take=passages.get(from);
-    if (take && (take.indexed?.shown>=0 || take.displayed>=0)) {
+    // Avoid rasterizing a 13x doorway behind an opaque original. Stage the
+    // destination halfway through, retaining the full fallback if decoding lags.
+    let backingView=covered ? nearest : view;
+    if (shot && (shot.indexed?.shown>=0 || shot.displayed>=0)) {
       if (fraction<.045) backingView=from;
       if (fraction>.955) backingView=from+1;
     }
@@ -940,14 +947,15 @@ function paint(now) {
         !(from===0 && index===1 && openingFilmCoversMirror(fraction))) {
       loadPainting(scene,index===nearest ? 'high' : 'low');
     }
-    if (visible && !reduced.matches) {
+    if (visible && !reduced.matches && !covered) {
       const scale = index===from ? 1+.055*fraction+.065*weights : 1+.08*(1-weights);
       scene.layer.style.transform = scale===1 ? '' : 'scale('+scale+')';
     } else if (!visible && scene.layer.style.transform) scene.layer.style.transform='';
-    scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
+    if (!visible || !covered) scene.layer.style.opacity=visible ? String(index===from ? 1 : weights) : '0';
     scene.layer.style.visibility=visible ? 'visible' : 'hidden';
     const entrance = index===0;
-    const animated = Math.abs(view-index)<.55 || weight>0;
+    const warmMirror = index===1 && from===0 && (preparation.open || scene.active && entranceFilms.size>0);
+    const animated = warmMirror || Math.abs(view-index)<.55 || weight>0;
     // Let the visible return film reach the playhead before starting a new
     // ambient player underneath it. Existing animations keep their clocks.
     const needsPlayer=scene.active || !coveredReturn || (index===from && fraction<.22);
@@ -955,7 +963,9 @@ function paint(now) {
     updateAmbient(scene,active,ambientFile(scene));
   });
   for (const [index,passage] of passages) {
-    if ((!preparation.open && Math.abs(index-from)>1) || reduced.matches) {
+    const ahead = (index-from)*passageDirection;
+    const lookAhead = portrait && !navigator.connection?.saveData && ahead===2;
+    if ((!preparation.open && !lookAhead && Math.abs(index-from)>1) || reduced.matches) {
       disposePassage(index,passage,!reduced.matches);
     }
   }
@@ -980,6 +990,7 @@ function paint(now) {
       const approaching=passageDirection>0 ? fraction>forwardThreshold : fraction<.85;
       if (approaching && (!currentPassage.indexed?.receivingReturn || fraction<.25)) {
         preparePassage(from+passageDirection);
+        if (portrait) preparePassage(from+2*passageDirection);
       }
     } else if (!preparation.open) {
       if (fraction>.65) preparePassage(from+1);
@@ -1024,7 +1035,7 @@ addEventListener('scroll',()=>{
 },{passive:true});
 portraitLayout.addEventListener('change',() => {
   if(preparation.open) preparation.close();
-  desktopFilms.clear();
+  entranceFilms.clear();
   recentPassages.clear();
   entranceDownload?.controller.abort();
   entranceDownload=undefined;
@@ -1074,16 +1085,18 @@ document.addEventListener('visibilitychange',() => {
 });
 reduced.addEventListener('change',() => {
   if(preparation.open) preparation.close();
-  desktopFilms.clear();
+  entranceFilms.clear();
   recentPassages.clear();
   measure();
 });
 // A cold desktop pass consumes about 37 MiB of original camera footage.
 // Prepare it while the entrance is visible, before a gesture can outrun it.
-async function prepareDesktopRoute() {
-  if (!window.VideoDecoder || !preparation.showModal || portraitLayout.matches || reduced.matches ||
+async function prepareEntrance() {
+  if (!window.VideoDecoder || !preparation.showModal || reduced.matches ||
       navigator.connection?.saveData || location.hash || scrollY || document.hidden) return;
+  const portrait = portraitLayout.matches;
   const meter = preparation.querySelector('progress');
+  meter.max = portrait ? 2 : moves.length;
   let next = 0, lastProgress = 0, lastByteAt = performance.now();
   const retry = preparation.querySelector('button');
   retry.addEventListener('click', () => location.reload());
@@ -1108,7 +1121,7 @@ async function prepareDesktopRoute() {
   }, {once:true});
   window.addEventListener('pagehide',close);
   async function loadShots() {
-    while (preparation.open && next < moves.length) {
+    while (preparation.open && next < meter.max) {
       const index = next++;
       const shot = preparePassage(index);
       const decoder = shot.indexed;
@@ -1117,9 +1130,10 @@ async function prepareDesktopRoute() {
       if (!preparation.open) return;
       const bytes = decoder.completeFilm();
       if (!bytes) throw Error('Camera footage unavailable');
-      desktopFilms.set(shot.url,bytes);
+      entranceFilms.set(shot.url,bytes);
       // Start the responsive arrival art before the dissolve needs it.
-      loadPainting(scenes[index+1],'low');
+      if (portrait) preparePortrait(index+1);
+      else loadPainting(scenes[index+1],'low');
     }
   }
   try {
@@ -1134,7 +1148,7 @@ async function prepareDesktopRoute() {
 new ResizeObserver(measure).observe(document.querySelector('main'));
 document.fonts.ready.then(measure);
 measure();
-prepareDesktopRoute();
+prepareEntrance();
 
 const reelPlayer = document.querySelector('.reel-player');
 const reelVideo = reelPlayer.querySelector('video');
