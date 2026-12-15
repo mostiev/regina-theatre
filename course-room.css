@@ -1,0 +1,72 @@
+* {box-sizing:border-box}
+:root {--ink:#142d2b;--cream:#faf6ea;--gold:#ffdc95;--line:#d4cbb6}
+body {margin:0;background:var(--cream);color:var(--ink);font:1.125rem/1.45 Arial,sans-serif}
+.wrap {width:min(90%,84rem);margin:auto}
+a {color:inherit;text-underline-offset:.24em}
+button {border:none;cursor:pointer;font:inherit;color:inherit}
+a,button {touch-action:manipulation}
+:focus-visible {outline:3px solid #bc6a16;outline-offset:4px}
+header {background:linear-gradient(95deg,#0b2022f5 5%,#0b2022bc 48%,#0b202244),url('assets/theatre/display/rehearsal-2048.jpg') center 45%/cover;color:var(--cream);padding:1rem 0 5.5rem}
+nav,footer,.actions {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+nav span {color:var(--gold);text-shadow:0 1px 5px black}
+nav a,footer a {display:inline-flex;align-items:center;min-height:44px}
+h1,h2,p {margin:0}
+h1,h2 {font:400 clamp(2rem,2.8vw,2.8rem)/1.12 Georgia,serif;letter-spacing:-.035em}
+h1 {font-size:clamp(2.5rem,5.4vw,5rem);margin:.32em 0 .12em;text-shadow:0 2px 10px #0b2022}
+header p {font-size:clamp(1.125rem,1.7vw,1.4rem)}
+main.wrap {margin-top:-3rem;display:grid;grid-template-columns:minmax(0,1.85fr) minmax(23rem,1fr);gap:clamp(1.5rem,3.5vw,4rem);align-items:start}
+#lesson {position:sticky;top:1.5rem;min-width:0;scroll-margin-top:1rem}
+.screen {position:relative;border-radius:1rem;overflow:hidden;background:#0a1c1b;box-shadow:0 .5rem 1.7rem #19292a22}
+video {display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#0a1c1b}
+video:not([controls]) {cursor:pointer}
+#play,.actions button {min-height:52px;padding:.75rem 1.4rem;border-radius:2rem;font-weight:600}
+#play {position:absolute;left:50%;bottom:8%;transform:translateX(-50%);white-space:nowrap;background:var(--gold);box-shadow:0 2px 22px #15262266}
+#play::before {content:"";display:inline-block;border:.35em solid transparent;border-left:.56em solid currentColor}
+#play:hover {background:#ffedc0}
+#position {margin:1.5rem 0 .4rem;color:#76512a}
+#title:focus {outline:0}
+#title {text-wrap:balance}
+.actions {margin-top:1.5rem;justify-content:flex-start}
+#done {border:1px solid var(--ink);background:transparent}
+#done[aria-pressed=true] {background:#dcebd7}
+#next {background:var(--ink);color:white}
+.actions button:hover {box-shadow:0 0 0 2px #a87939}
+#programme {padding:1.5rem;background:#fffdf7;border:1px solid var(--line);border-radius:1rem;box-shadow:0 .5rem 1.7rem #19292a0c}
+#status {margin-top:.55rem}
+progress {width:100%;height:.55rem;display:block;accent-color:#24695f;margin:.75rem 0 1.2rem;border:0;border-radius:1rem;overflow:hidden}
+progress::-webkit-progress-bar {background:#e7e1d3}
+progress::-webkit-progress-value {background:#24695f}
+ol {padding:0;margin:0;list-style:none}
+li+li {border-top:1px solid var(--line)}
+li button {display:flex;align-items:center;gap:.75rem;background:transparent;text-align:left;width:100%;padding:1rem .6rem;min-height:72px;border-radius:.6rem;overflow-wrap:anywhere}
+li b {display:grid;place-items:center;flex:none;width:2.1rem;height:2.1rem;border:1px solid #a79f89;border-radius:50%;font:1.125rem Georgia,serif}
+li small {display:block;margin-top:.15rem;font-size:1rem}
+li button:hover {background:#f4ecda}
+li [aria-current] {background:var(--ink);color:var(--cream)}
+li [aria-current] b {color:var(--gold);border-color:var(--gold)}
+.soon,#storage {font-size:1rem;margin-top:1rem;color:#515a50}
+.soon {border-top:1px solid var(--line);padding-top:1rem}
+#storage {font-style:italic}
+#error {margin-top:1rem;color:#922d1f}
+footer.wrap {border-top:1px solid var(--line);margin-top:3rem;padding:1rem 0 2rem}
+.jump {display:none}
+@media(max-width:930px),(max-height:650px) {
+  #lesson {position:static}
+  .jump {display:inline-block;margin-top:1.25rem;padding:.4rem 0}
+}
+@media(max-width:930px) {
+  main.wrap {grid-template-columns:minmax(0,1fr)}
+  #programme {scroll-margin-top:1rem}
+}
+@media(max-width:560px) {
+  .wrap {width:92%}
+  header {padding:.4rem 0 4.5rem}
+  header p {font-size:1rem}
+  nav {font-size:1rem}
+  #programme {padding:1rem}
+  #play,.actions button {padding:.65rem .85rem;font-size:1.05rem;min-height:48px}
+  .actions {gap:.7rem}
+  .actions button {width:100%}
+  #position {margin-top:1rem}
+  footer.wrap {margin-top:1.5rem;gap:.5rem}
+}

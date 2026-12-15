@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Мои занятия · Движение в радость</title>
+  <link rel="stylesheet" href="course-room.css">
+  <script defer src="course-room.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <nav><a href="movement-course.html">← О курсе</a><span>Демоверсия</span></nav>
+      <h1>Движение в радость</h1>
+      <p>Занятия с Региной и Людмилой</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="lesson" aria-labelledby="title">
+      <div class="screen">
+        <video playsinline preload="none" controls aria-labelledby="title"></video>
+        <button id="play" hidden>Смотреть видео</button>
+      </div>
+      <p id="error" role="alert" hidden>Не удалось загрузить видео. Проверьте подключение к интернету и нажмите «Повторить».</p>
+      <div aria-live="polite">
+        <p id="position"></p>
+        <h2 id="title" tabindex="-1"></h2>
+      </div>
+      <div class="actions">
+        <button id="done" aria-pressed="false">Отметить как пройденное</button>
+        <button id="next">Дальше →</button>
+      </div>
+      <a class="jump" href="#programme">Все занятия ↓</a>
+    </section>
+    <section id="programme" aria-labelledby="list-title">
+      <h2 id="list-title">Мои занятия</h2>
+      <p id="status" aria-live="polite"></p>
+      <progress aria-label="Пройденные занятия"></progress>
+      <ol></ol>
+      <p class="soon">Ещё два видео появятся позже.</p>
+      <p id="storage">Место просмотра и отметки сохраняются в этом браузере.</p>
+    </section>
+    <noscript>Для просмотра занятий включите JavaScript в браузере.</noscript>
+  </main>
+  <footer class="wrap"><a href="./#contacts">Связаться с Людмилой</a><a href="./">На главную</a></footer>
+</body>
+</html>
