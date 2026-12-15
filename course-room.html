@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Мои занятия · Движение в радость</title>
-  <link rel="stylesheet" href="course-room.css">
-  <script defer src="course-room.js"></script>
+  <link rel="stylesheet" href="course-room.css?v=11">
+  <script defer src="course-room.js?v=11"></script>
 </head>
 <body>
   <header>
@@ -20,25 +20,44 @@
     <section id="lesson" aria-labelledby="title">
       <div class="screen">
         <video playsinline preload="none" controls aria-labelledby="title"></video>
+        <span id="waiting" role="status" hidden>Загружаем видео…</span>
         <button id="play" hidden>Смотреть видео</button>
       </div>
+      <label class="quality">Качество видео
+        <select id="quality">
+          <option value="auto">Авто</option>
+          <option value="quick">Лёгкое · 432p</option>
+          <option value="hd">HD · 720p</option>
+        </select>
+      </label>
       <p id="error" role="alert" hidden>Не удалось загрузить видео. Проверьте подключение к интернету и нажмите «Повторить».</p>
       <div aria-live="polite">
         <p id="position"></p>
         <h2 id="title" tabindex="-1"></h2>
       </div>
+      <p id="welcome">Здравствуйте! Мы рады приветствовать вас на нашем онлайн-курсе по нейрогимнастике. Мы создали его, чтобы помочь вам сохранять ясность ума, улучшать координацию и получать заряд бодрости. Заниматься с нами могут и молодые люди, и те, кому за 60.</p>
       <div class="actions">
         <button id="done" aria-pressed="false">Отметить как пройденное</button>
         <button id="next">Дальше →</button>
       </div>
       <a class="jump" href="#programme">Все занятия ↓</a>
+      <details class="guide">
+        <summary>Как распределить занятия?</summary>
+        <p><strong>Программа рассчитана на 2 месяца, доступ к записям — на 6 месяцев.</strong> Можно начать в любой день и возвращаться к занятиям без спешки.</p>
+        <ul>
+          <li>Рекомендуем проходить один, максимум два урока в неделю. На каждое занятие отведите 10–15 минут с учётом пауз и повторов.</li>
+          <li>Выбирайте удобные дни. Например, в один день разберите кардиоурок, а в другой займитесь нейрогимнастикой. На следующей неделе можно перейти к новой паре уроков.</li>
+          <li>Если вам не хочется заниматься кардиоаэробикой, можно ограничиться нейрогимнастикой.</li>
+          <li>Если движение непонятно, поставьте видео на паузу и посмотрите этот фрагмент ещё раз. Выполняйте упражнения спокойно, в своём ритме.</li>
+        </ul>
+        <p>Желаем вам удачи! Пусть занятия принесут вам много пользы, новых открытий и радости движения. Занимайтесь с удовольствием и заботьтесь о себе. До встречи на уроках!</p>
+      </details>
     </section>
     <section id="programme" aria-labelledby="list-title">
       <h2 id="list-title">Мои занятия</h2>
       <p id="status" aria-live="polite"></p>
       <progress aria-label="Пройденные занятия"></progress>
       <ol></ol>
-      <p class="soon">Ещё два видео появятся позже.</p>
       <p id="storage">Место просмотра и отметки сохраняются в этом браузере.</p>
     </section>
     <noscript>Для просмотра занятий включите JavaScript в браузере.</noscript>

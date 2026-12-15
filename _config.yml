@@ -9,3 +9,26 @@ exclude:
   - assets/theatre/travel/workshop-to-garden
   - assets/theatre/journey
   - assets/theatre/afisha-stream
+  # Archived render variants unused by the live camera.
+  - assets/theatre/film
+  - assets/theatre/cinema/desktop-a.mp4
+  - assets/theatre/cinema/desktop-b.mp4
+  - assets/theatre/hall-to-mirror.mp4
+  - assets/theatre/mirror-to-sky.mp4
+  # Current portrait passages use portrait-stage-door, portrait-wardrobe,
+  # portrait-arch and portrait-garden instead of these older cuts.
+  - assets/theatre/scroll-cuts/tall/mirror-to-sky.mp4
+  - assets/theatre/scroll-cuts/tall/sky-to-archive.mp4
+  - assets/theatre/scroll-cuts/tall/foyer-to-workshop.mp4
+  - assets/theatre/scroll-cuts/tall/workshop-to-garden.mp4
+  - assets/theatre/travel-hd/scroll
+  - assets/theatre/archive-motion.mp4
+  - assets/theatre/auditorium-motion.mp4
+  - assets/theatre/foyer-motion.mp4
+  - assets/theatre/garden-motion.mp4
+  - assets/theatre/mirror-motion.mp4
+  - assets/theatre/rehearsal-motion.mp4
+  - assets/theatre/sky-motion.mp4
+  - assets/theatre/workshop-motion.mp4
+  - assets/theatre/cinema/auditorium-clouds.webp
+  - assets/theatre/cinema/auditorium-portrait-clouds.webp

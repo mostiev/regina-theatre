@@ -6,7 +6,7 @@ a {color:inherit;text-underline-offset:.24em}
 button {border:none;cursor:pointer;font:inherit;color:inherit}
 a,button {touch-action:manipulation}
 :focus-visible {outline:3px solid #bc6a16;outline-offset:4px}
-header {background:linear-gradient(95deg,#0b2022f5 5%,#0b2022bc 48%,#0b202244),url('assets/theatre/display/rehearsal-2048.jpg') center 45%/cover;color:var(--cream);padding:1rem 0 5.5rem}
+header {background:linear-gradient(95deg,#0b2022f5 5%,#0b2022bc 48%,#0b202244),url('assets/course/header.jpg') center 45%/cover;color:var(--cream);padding:1rem 0 5.5rem}
 nav,footer,.actions {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 nav span {color:var(--gold);text-shadow:0 1px 5px black}
 nav a,footer a {display:inline-flex;align-items:center;min-height:44px}
@@ -44,8 +44,7 @@ li small {display:block;margin-top:.15rem;font-size:1rem}
 li button:hover {background:#f4ecda}
 li [aria-current] {background:var(--ink);color:var(--cream)}
 li [aria-current] b {color:var(--gold);border-color:var(--gold)}
-.soon,#storage {font-size:1rem;margin-top:1rem;color:#515a50}
-.soon {border-top:1px solid var(--line);padding-top:1rem}
+#storage {font-size:1rem;margin-top:1rem;color:#515a50}
 #storage {font-style:italic}
 #error {margin-top:1rem;color:#922d1f}
 footer.wrap {border-top:1px solid var(--line);margin-top:3rem;padding:1rem 0 2rem}
@@ -70,3 +69,16 @@ footer.wrap {border-top:1px solid var(--line);margin-top:3rem;padding:1rem 0 2re
   #position {margin-top:1rem}
   footer.wrap {margin-top:1.5rem;gap:.5rem}
 }
+
+#welcome,.guide {margin-top:1rem;line-height:1.55}
+.guide {border-block:1px solid var(--line);padding-bottom:.15rem}
+.guide summary {padding:.8rem 0;cursor:pointer;font-weight:600}
+.guide ul {padding-left:1.2em}
+.guide li+li {border:0;margin-top:.65em}
+.guide p:last-child {margin-bottom:1rem}
+@media(min-width:931px) {#lesson:has(.guide[open]) {position:static}}
+
+.quality {display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-top:.8rem;font-size:1rem}
+.quality select {-webkit-appearance:none;appearance:none;border:1px solid #8b846f;border-radius:.65rem;background:linear-gradient(45deg,transparent 50%,currentColor 50%) right 15px center/6px 6px no-repeat,linear-gradient(135deg,currentColor 50%,transparent 50%) right 9px center/6px 6px no-repeat,#fffdf7;color:var(--ink);padding:.5rem 1.7rem .5rem .65rem;min-height:44px;font:inherit}
+#waiting {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;background:#142d2bec;color:#fff;padding:.5rem 1rem;border-radius:2rem;pointer-events:none}
+#position {margin-top:.9rem}
